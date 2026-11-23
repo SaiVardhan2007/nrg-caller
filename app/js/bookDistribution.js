@@ -2001,10 +2001,13 @@ function trimBookName(name) {
 
 function visibleRequirementRows() {
   const search = document.getElementById("br-search")?.value.trim().toLowerCase() || "";
-  const onlyOrdered = document.getElementById("br-filter-ordered")?.value === "ordered";
+  const show = document.getElementById("br-filter-ordered")?.value;
+  const onlyOrdered = show === "ordered";
+  const onlyNotReceived = show === "not-received";
   return requirementCache.filter((r) =>
     (!search || r.shortName.toLowerCase().includes(search) || (r.language || "").toLowerCase().includes(search)) &&
-    (!onlyOrdered || (r.order_qty !== null && r.order_qty !== undefined))
+    (!onlyOrdered || (r.order_qty !== null && r.order_qty !== undefined)) &&
+    (!onlyNotReceived || r.received_qty === null || r.received_qty === undefined)
   );
 }
 
@@ -2051,7 +2054,8 @@ function wireRequirement() {
     }
     rec[field] = value;
     input.value = value ?? "";
-    if (field === "order_qty" && document.getElementById("br-filter-ordered").value === "ordered") renderRequirementRows();
+    const show = document.getElementById("br-filter-ordered").value;
+    if ((field === "order_qty" && show === "ordered") || (field === "received_qty" && show === "not-received")) renderRequirementRows();
   });
 
   document.getElementById("br-export-btn").addEventListener("click", () => {
