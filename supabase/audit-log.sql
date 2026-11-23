@@ -1,3 +1,9 @@
+-- !! SUPERSEDED IN PART by supabase/device-tracking.sql (2026-11-23):
+-- !! that script redefines audit_log_capture() to also record device_id and
+-- !! changes retention to 90 days. If you re-run THIS file, run
+-- !! device-tracking.sql again afterwards, or device capture is lost and
+-- !! retention drops back to 10 days.
+--
 -- Security audit trail — records every insert/update/delete on the app's
 -- data tables: who did it, from what IP, and exactly what changed. This is
 -- separate from activity_log.sql (which logs UI navigation/usage for the
