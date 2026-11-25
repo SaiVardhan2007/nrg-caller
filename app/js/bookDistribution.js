@@ -821,6 +821,7 @@ export async function initEventsUser() {
 }
 
 let inwardAdminWired = false;
+let inwardCatalog = [];
 
 // One row of the Add Inward Stock modal's repeatable list — same shape as
 // Outward Sales' buildOutwardRow, minus the title-combo/stock-hint bits that
@@ -830,13 +831,27 @@ function buildInwardRow(removable, onChange) {
   const row = document.createElement("div");
   row.className = "stock-row";
   row.innerHTML = `
-    <label class="field stock-cell-title"><span>Name</span><input type="text" class="inward-row-name" placeholder="Book title" /></label>
-    <label class="field"><span>Language</span><input type="text" class="inward-row-language" /></label>
+    <label class="field stock-cell-title inward-pick"><span>Book (Name — Language)</span>
+      <select class="inward-row-select"></select>
+    </label>
+    <label class="field stock-cell-title inward-new hidden"><span>New Book Name</span><input type="text" class="inward-row-name" placeholder="Book title" /></label>
+    <label class="field inward-new hidden"><span>Language</span><input type="text" class="inward-row-language" /></label>
+    <button type="button" class="inward-new-toggle cell-chip" title="Add a new book not in the list">＋ New Book</button>
     <label class="field"><span>Purchase Price</span><input type="number" min="0" step="0.01" class="inward-row-price" /></label>
     <label class="field"><span>Quantity</span><input type="number" min="0" step="1" class="inward-row-qty" /></label>
     <label class="field"><span>Purchased From</span><input type="text" class="inward-row-from" list="book-purchased-from-list" /></label>
     ${removable ? `<button type="button" class="stock-row-remove cell-chip danger" title="Remove">✕</button>` : ""}
   `;
+  const select = row.querySelector(".inward-row-select");
+  select.innerHTML = `<option value="">Select book…</option>` + inwardCatalog
+    .map((b, i) => `<option value="${i}">${escapeHtml(b.name)}${b.language ? " — " + escapeHtml(b.language) : ""}</option>`).join("");
+  const toggle = row.querySelector(".inward-new-toggle");
+  toggle.addEventListener("click", () => {
+    const isNew = row.classList.toggle("inward-row-is-new");
+    row.querySelector(".inward-pick").classList.toggle("hidden", isNew);
+    row.querySelectorAll(".inward-new").forEach((el) => el.classList.toggle("hidden", !isNew));
+    toggle.textContent = isNew ? "↩ Pick Existing" : "＋ New Book";
+  });
   row.querySelector(".inward-row-price").addEventListener("input", onChange);
   row.querySelector(".inward-row-qty").addEventListener("input", onChange);
   if (removable) {
@@ -865,6 +880,7 @@ function addInwardModalRow(removable) {
 }
 
 async function openInwardModal() {
+  inwardCatalog = await fetchBookCatalog();
   document.getElementById("book-inward-rows").innerHTML = "";
   addInwardModalRow(false);
   document.getElementById("book-inward-error").classList.add("hidden");
@@ -894,15 +910,22 @@ function wireInwardAdminModal(currentUser) {
     if (saveInFlight) return;
     const payload = [];
     for (const row of rowsContainer.querySelectorAll(".stock-row")) {
-      const name = row.querySelector(".inward-row-name").value.trim();
-      const language = row.querySelector(".inward-row-language").value.trim();
+      let name, language;
+      if (row.classList.contains("inward-row-is-new")) {
+        name = row.querySelector(".inward-row-name").value.trim();
+        language = row.querySelector(".inward-row-language").value.trim();
+      } else {
+        const picked = inwardCatalog[row.querySelector(".inward-row-select").value];
+        name = picked ? picked.name : "";
+        language = picked ? (picked.language || "") : "";
+      }
       const price = row.querySelector(".inward-row-price").value;
       const quantity = row.querySelector(".inward-row-qty").value;
       const purchasedFrom = row.querySelector(".inward-row-from").value.trim();
       if (!name && !language && !price && !quantity && !purchasedFrom) continue;
 
       if (!name) {
-        errorEl.textContent = "Every row needs a name.";
+        errorEl.textContent = "Every row needs a book — pick one or add a new book.";
         errorEl.classList.remove("hidden");
         return;
       }
@@ -1330,7 +1353,7 @@ async function renderLatestEntryLocation(userName) {
 }
 
 async function fetchBookCatalog() {
-  const { data, error } = await supabase.from("book_inward_stock").select("name,language");
+  const { data, error } = await fetchAllPages(() => supabase.from("book_inward_stock").select("name,language"));
   if (error || !data) return [];
   const map = new Map();
   data.forEach((r) => {
