@@ -1623,7 +1623,21 @@ function wireInwardUserModal(currentUser) {
   const fromInput = document.getElementById("book-inward-user-from");
   const fromList = document.getElementById("book-purchased-from-list");
   const addedListEl = document.getElementById("book-inward-user-added-list");
+  const selectEl = document.getElementById("book-inward-user-select");
+  const pickLabel = document.getElementById("book-inward-user-pick");
+  const toggleBtn = document.getElementById("book-inward-user-new-toggle");
+  const newFields = modal.querySelectorAll(".book-inward-user-new");
+  let catalog = [];
+  let isNew = false;
   let addedCount = 0;
+
+  const setNewMode = (on) => {
+    isNew = on;
+    pickLabel.classList.toggle("hidden", on);
+    newFields.forEach((el) => el.classList.toggle("hidden", !on));
+    toggleBtn.textContent = on ? "↩ Pick Existing" : "＋ New Book";
+  };
+  toggleBtn.onclick = () => setNewMode(!isNew);
 
   const renderAddedCount = () => {
     addedListEl.textContent = addedCount ? `${addedCount} book${addedCount > 1 ? "s" : ""} added this session.` : "";
@@ -1636,6 +1650,10 @@ function wireInwardUserModal(currentUser) {
 
   document.getElementById("add-book-inward-btn").onclick = async () => {
     populateDatalist(fromList, await fetchPurchasedFromValues());
+    catalog = await fetchBookCatalog();
+    selectEl.innerHTML = `<option value="">Select book…</option>` + catalog
+      .map((b, i) => `<option value="${i}">${escapeHtml(b.name)}${b.language ? " — " + escapeHtml(b.language) : ""}</option>`).join("");
+    setNewMode(false);
     nameInput.value = "";
     languageInput.value = "";
     qtyInput.value = "";
@@ -1644,19 +1662,25 @@ function wireInwardUserModal(currentUser) {
     renderAddedCount();
     errorEl.classList.add("hidden");
     modal.classList.add("active");
-    nameInput.focus();
   };
   document.getElementById("book-inward-user-cancel-btn").onclick = closeAndRefresh;
   modal.addEventListener("click", (e) => { if (e.target === modal) closeAndRefresh(); });
 
   document.getElementById("book-inward-user-save-btn").onclick = async () => {
-    const name = nameInput.value.trim();
-    const language = languageInput.value.trim();
+    let name, language;
+    if (isNew) {
+      name = nameInput.value.trim();
+      language = languageInput.value.trim();
+    } else {
+      const picked = catalog[selectEl.value];
+      name = picked ? picked.name : "";
+      language = picked ? (picked.language || "") : "";
+    }
     const quantity = qtyInput.value;
     const purchasedFrom = fromInput.value.trim();
 
     if (!name) {
-      errorEl.textContent = "Please enter a book name.";
+      errorEl.textContent = "Please pick a book or add a new book.";
       errorEl.classList.remove("hidden");
       return;
     }
@@ -1689,11 +1713,18 @@ function wireInwardUserModal(currentUser) {
 
     // Reset for the next book, but leave Purchased From filled in — most
     // sessions add several books from the same one source in a row.
+    // A newly typed book now exists in the catalog — refresh the dropdown and select it.
+    if (isNew) {
+      catalog = await fetchBookCatalog();
+      selectEl.innerHTML = `<option value="">Select book…</option>` + catalog
+        .map((b, i) => `<option value="${i}">${escapeHtml(b.name)}${b.language ? " — " + escapeHtml(b.language) : ""}</option>`).join("");
+      setNewMode(false);
+    }
+    selectEl.value = "";
     nameInput.value = "";
     languageInput.value = "";
     qtyInput.value = "";
     errorEl.classList.add("hidden");
-    nameInput.focus();
   };
 }
 

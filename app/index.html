@@ -4305,8 +4305,10 @@
   <div class="modal-box">
     <h3>Add Inward Stock</h3>
     <p class="field-hint">Add one book, click "Add Book", then keep adding more — Purchased From stays filled in for you.</p>
-    <label class="field"><span>Name</span><input id="book-inward-user-name" type="text" placeholder="Book title" /></label>
-    <label class="field"><span>Language</span><input id="book-inward-user-language" type="text" /></label>
+    <label class="field" id="book-inward-user-pick"><span>Book (Name — Language)</span><select id="book-inward-user-select"></select></label>
+    <label class="field hidden book-inward-user-new"><span>New Book Name</span><input id="book-inward-user-name" type="text" placeholder="Book title" /></label>
+    <label class="field hidden book-inward-user-new"><span>Language</span><input id="book-inward-user-language" type="text" /></label>
+    <button type="button" id="book-inward-user-new-toggle" class="cell-chip" title="Add a new book not in the list">＋ New Book</button>
     <label class="field"><span>Quantity</span><input id="book-inward-user-quantity" type="number" min="1" step="1" /></label>
     <label class="field"><span>Purchased From</span><input id="book-inward-user-from" type="text" list="book-purchased-from-list" /></label>
     <div id="book-inward-user-error" class="field-error hidden"></div>
