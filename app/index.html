@@ -69,7 +69,6 @@
     <button class="admin-tab" data-target="admin-analytics-section">Analytics</button>
     <button class="admin-tab" data-target="admin-reception-analytics-section">Reception</button>
     <button class="admin-tab" data-target="admin-one-to-one-section">One to One</button>
-    <button class="admin-tab" data-target="admin-devices-section">Devices</button>
     <span class="admin-tabs-hscroll">
       <button id="users-scroll-left" type="button" class="btn btn-secondary hscroll-btn" title="Scroll columns left">◀</button>
       <button id="users-scroll-right" type="button" class="btn btn-secondary hscroll-btn" title="Scroll columns right">▶</button>
@@ -778,27 +777,6 @@
           </thead>
           <tbody id="one-to-one-table-body">
             <tr><td colspan="7" class="loading-row">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- ===== ADMIN: Devices (see app/js/devices.js, supabase/device-tracking.sql) ===== -->
-    <section id="admin-devices-section" class="page hidden">
-      <div class="panel">
-        <div class="panel-row devices-toolbar">
-          <input id="devices-search" type="search" placeholder="Search name, profile, model, IP…" class="search-input" />
-          <label class="devices-multi-toggle"><input id="devices-multi-only" type="checkbox" /> Only devices used by more than one profile</label>
-        </div>
-        <p class="devices-hint">Every phone/browser gets a permanent ID the first time it opens the app — it stays the same across Wi-Fi changes and logout/login. Give each device a name once you know whose it is. Logs are kept for 90 days.</p>
-      </div>
-      <div class="table-wrap">
-        <table class="data-table" id="devices-table">
-          <thead>
-            <tr><th>S.No</th><th>Device Name</th><th>Phone / Browser</th><th>Profiles used on this device</th><th>Last Seen</th><th>Last IP</th><th>First Seen</th><th>Device ID</th><th></th></tr>
-          </thead>
-          <tbody id="devices-table-body">
-            <tr><td colspan="9" class="loading-row">Loading…</td></tr>
           </tbody>
         </table>
       </div>

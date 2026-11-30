@@ -1,7 +1,6 @@
 import { getSession, login, logout, clearSession, refreshSession } from "./auth.js";
 import { initActivityLog, logEvent } from "./activityLog.js";
 import { logDeviceSession } from "./device.js";
-import * as Devices from "./devices.js";
 import { subscribeToPush } from "./push.js";
 import { refreshAllBadges } from "./badges.js";
 import * as Admin from "./admin.js";
@@ -103,7 +102,6 @@ const PAGE_TITLES = {
   "admin-analytics-section": "Analytics",
   "admin-reception-analytics-section": "Reception Analytics",
   "admin-one-to-one-section": "One to One",
-  "admin-devices-section": "Devices",
   "book-dashboard-section": "FNRG Srila Prabhupada Book Distribution",
   "book-inward-section": "FNRG Srila Prabhupada Book Distribution",
   "book-outward-section": "FNRG Srila Prabhupada Book Distribution",
@@ -229,7 +227,6 @@ function showScreen(id, { forceRefresh = false } = {}) {
     if (id === "admin-analytics-section") Admin.initAnalytics(currentUser);
     if (id === "admin-reception-analytics-section") Admin.initReceptionAnalytics();
     if (id === "admin-one-to-one-section") OneToOne.initAdminOneToOne(currentUser);
-    if (id === "admin-devices-section") Devices.initDevices();
     if (id === "one-to-one-user-section") OneToOne.initUserOneToOne(currentUser);
     if (id === "core-cultivation-section") CoreCultivation.init(currentUser, { forceRefresh });
     if (id === "contact-collection-section") Collection.init(currentUser);

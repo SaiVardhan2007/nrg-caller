@@ -1,4 +1,4 @@
-const CACHE_NAME = "fnrg-preaching-v330";
+const CACHE_NAME = "fnrg-preaching-v331";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -7,7 +7,6 @@ const SHELL_FILES = [
   "./js/config.js",
   "./js/supabaseClient.js",
   "./js/device.js",
-  "./js/devices.js",
   "./js/utils.js",
   "./js/columnLayout.js",
   "./js/layoutStore.js",
