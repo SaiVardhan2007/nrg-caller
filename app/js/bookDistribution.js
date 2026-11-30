@@ -1235,10 +1235,14 @@ export async function initOutwardTable() {
   const tbody = document.getElementById("book-outward-body");
   tbody.innerHTML = `<tr><td colspan="12" class="loading-row">Loading…</td></tr>`;
 
+  // Commander only ever sees the last 72 hours (rolling), enforced at query
+  // level so date filters can only narrow within that window.
+  const since72h = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
   const [{ data, error }, placeNames] = await Promise.all([
     supabase
       .from("book_outward_stock")
       .select("id,name,language,sold_price,quantity,sold_area,event,sold_by,created_at,realised")
+      .gte("created_at", since72h)
       .order("created_at", { ascending: false }),
     fetchPlaceNames(),
   ]);
@@ -2188,7 +2192,10 @@ async function renderMyOutwardScore(userName) {
   const valueEl = document.getElementById("my-outward-score-value");
   if (!from || !to) { qtyEl.textContent = "0"; valueEl.textContent = fmtMoney(0); return; }
 
-  const rangeStart = new Date(`${from}T00:00:00`);
+  // Coordinators can only look back 72 hours (rolling), whatever dates are picked.
+  const cutoff = new Date(Date.now() - 72 * 60 * 60 * 1000);
+  const pickedStart = new Date(`${from}T00:00:00`);
+  const rangeStart = pickedStart < cutoff ? cutoff : pickedStart;
   const rangeEnd = new Date(`${to}T23:59:59.999`);
   const { data, error } = await supabase
     .from("book_outward_stock")
@@ -2212,6 +2219,10 @@ function wireMyOutwardScore(currentUser) {
   const today = new Date().toISOString().slice(0, 10);
   fromInput.value = today;
   toInput.value = today;
+  const minDate = new Date(Date.now() - 72 * 60 * 60 * 1000);
+  const minStr = `${minDate.getFullYear()}-${String(minDate.getMonth() + 1).padStart(2, "0")}-${String(minDate.getDate()).padStart(2, "0")}`;
+  fromInput.min = minStr;
+  toInput.min = minStr;
   fromInput.addEventListener("change", () => renderMyOutwardScore(currentUser.user_name));
   toInput.addEventListener("change", () => renderMyOutwardScore(currentUser.user_name));
 }
