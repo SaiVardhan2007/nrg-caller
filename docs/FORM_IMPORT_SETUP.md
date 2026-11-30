@@ -50,12 +50,20 @@ under a different Google account, share that Sheet with this account
 
 ### What happens after this
 
-- **Connect a form**: paste the Sheet's URL or ID and a name, save — the app
-  immediately opens the column-mapping screen for it.
+- **Connect a form**: paste the Sheet's URL (a name too), then pick the **Tab**
+  the responses are in — the dropdown fills itself with every tab, defaulting
+  to the tab that was open in the link you pasted (else the first tab). The tab
+  is required and can be changed later from the form's detail page. Saving
+  opens the column-mapping screen. *Tab listing needs the latest `Code.gs`:
+  after pulling this update, paste it into the Apps Script project and use
+  **Deploy → Manage deployments → Edit → New version** (the Web app URL stays
+  the same).*
 - **Map columns**: pick which contact field each of the Sheet's headers
   corresponds to (or leave it "Ignore"). Saved once, reusable every time.
-- **Check for new entries**: fetches the Sheet's current rows, applies your
-  mapping, and shows only the ones whose phone number isn't already in Master
+- **Check entries**: fetches the Sheet's current rows, applies your mapping,
+  and lists ALL contacts from the chosen date onward. Ones already in Master
+  Contact are shown greyed with an "In Master" tag and no Add button; only the
+  ones whose phone number isn't already in Master
   Contact — you can optionally filter to entries from a chosen date onward if
   you mapped a Timestamp column.
 - **Add**: one click per row (or "Add All") inserts it into Master Contact.

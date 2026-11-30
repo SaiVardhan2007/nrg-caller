@@ -4644,6 +4644,12 @@ export async function initFormImport() {
       document.getElementById("form-import-source-modal").classList.remove("active");
     });
     document.getElementById("fi-source-save-btn").addEventListener("click", saveFormImportSource);
+    let fiTabsTimer = null;
+    document.getElementById("fi-source-sheet-input").addEventListener("input", () => {
+      clearTimeout(fiTabsTimer);
+      fiTabsTimer = setTimeout(loadFormImportSourceTabs, 500);
+    });
+    document.getElementById("form-import-tab-select").addEventListener("change", onFormImportTabChange);
 
     document.getElementById("fi-mapping-cancel-btn").addEventListener("click", () => {
       document.getElementById("form-import-mapping-modal").classList.remove("active");
@@ -4690,6 +4696,7 @@ function showFormImportDetailView(source) {
   document.getElementById("form-import-entries-summary").textContent = "—";
   document.getElementById("form-import-from-date").value = "";
   formImportEntriesCache = [];
+  populateFormImportDetailTabs(source);
 }
 
 async function loadFormImportSources() {
@@ -4759,10 +4766,126 @@ function extractSheetId(input) {
   return match ? match[1] : trimmed;
 }
 
+// The number after "gid=" in a Sheet URL = the tab that was open when the
+// link was copied, so it becomes the dropdown's default.
+function extractSheetGid(input) {
+  const match = String(input || "").match(/[#&?]gid=(\d+)/);
+  return match ? match[1] : null;
+}
+
+// Asks the Form Import bridge for the Sheet's tab list. Needs the bridge to
+// be on a version that supports action=list_tabs (form-import-bridge/Code.gs).
+async function fetchFormImportTabs(sheetId) {
+  if (!formImportWebhookUrl) return { error: "Form Import webhook is not configured." };
+  const params = new URLSearchParams({ action: "list_tabs", sheet_id: sheetId, secret: formImportSecret });
+  try {
+    const response = await fetch(formImportWebhookUrl + "?" + params.toString());
+    if (!response.ok) throw new Error("HTTP error " + response.status);
+    const result = await response.json();
+    if (!result.ok) {
+      if (result.error === "Unknown action") {
+        return { error: "The Apps Script bridge is outdated — paste the latest form-import-bridge/Code.gs and deploy a new version." };
+      }
+      throw new Error(result.error || "Unknown Apps Script error");
+    }
+    return { tabs: result.tabs || [] };
+  } catch (err) {
+    return { error: "Could not read the sheet's tabs: " + err.message };
+  }
+}
+
+function resetFormImportSourceTabSelect(placeholder) {
+  const select = document.getElementById("fi-source-tab-select");
+  select.innerHTML = `<option value="">${escapeHtml(placeholder)}</option>`;
+  select.disabled = true;
+  document.getElementById("fi-source-tab-hint").textContent = "";
+  document.getElementById("fi-source-save-btn").disabled = true;
+}
+
+let fiSourceTabsRequest = 0;
+async function loadFormImportSourceTabs() {
+  const input = document.getElementById("fi-source-sheet-input").value.trim();
+  const sheetId = extractSheetId(input);
+  const hint = document.getElementById("fi-source-tab-hint");
+  if (!input || sheetId.length < 20) {
+    resetFormImportSourceTabSelect("Paste the sheet link first…");
+    return;
+  }
+  const request = ++fiSourceTabsRequest;
+  resetFormImportSourceTabSelect("Loading tabs…");
+
+  const result = await fetchFormImportTabs(sheetId);
+  if (request !== fiSourceTabsRequest) return; // a newer paste superseded this one
+
+  const select = document.getElementById("fi-source-tab-select");
+  if (result.error || !result.tabs.length) {
+    resetFormImportSourceTabSelect("Could not load tabs");
+    hint.textContent = result.error || "This sheet has no tabs.";
+    return;
+  }
+
+  const gid = extractSheetGid(input);
+  const preferred = result.tabs.find((t) => t.gid === gid) || result.tabs[0];
+  select.innerHTML = result.tabs.map((t) =>
+    `<option value="${escapeHtml(t.name)}" ${t.name === preferred.name ? "selected" : ""}>${escapeHtml(t.name)}</option>`
+  ).join("");
+  select.disabled = false;
+  document.getElementById("fi-source-save-btn").disabled = false;
+  hint.textContent = gid && preferred.gid === gid
+    ? "Selected the tab that was open in the link you pasted — change it if the responses are elsewhere."
+    : "Defaulted to the first tab — change it if the responses are elsewhere.";
+}
+
+// Detail-view tab dropdown: lists the sheet's tabs, shows the saved tab (or
+// the first one if none was saved), and saves a new choice as the form's tab.
+async function populateFormImportDetailTabs(source) {
+  const select = document.getElementById("form-import-tab-select");
+  select.disabled = true;
+  select.innerHTML = `<option value="">Loading…</option>`;
+  const result = await fetchFormImportTabs(source.sheet_id);
+  if (!formImportActiveSource || formImportActiveSource.id !== source.id) return;
+
+  if (result.error || !result.tabs.length) {
+    select.innerHTML = `<option value="${escapeHtml(source.tab_name || "")}">${escapeHtml(source.tab_name || "First tab")}</option>`;
+    showToast(result.error || "This sheet has no tabs.", "warning");
+    return;
+  }
+  const names = result.tabs.map((t) => t.name);
+  const current = source.tab_name || names[0];
+  const missing = !names.includes(current);
+  select.innerHTML = (missing ? [`${current}`] : []).concat(names).map((n) =>
+    `<option value="${escapeHtml(n)}" ${n === current ? "selected" : ""}>${escapeHtml(n)}${missing && n === current ? " (not found)" : ""}</option>`
+  ).join("");
+  select.disabled = false;
+}
+
+async function onFormImportTabChange(e) {
+  const source = formImportActiveSource;
+  const tabName = e.target.value;
+  if (!source || !tabName || tabName === source.tab_name) return;
+  const { error } = await supabase
+    .from("form_import_sources")
+    .update({ tab_name: tabName, updated_at: new Date().toISOString() })
+    .eq("id", source.id);
+  if (error) {
+    showToast("Could not change tab: " + error.message, "error");
+    populateFormImportDetailTabs(source);
+    return;
+  }
+  source.tab_name = tabName;
+  const listed = formImportSources.find((s) => s.id === source.id);
+  if (listed) listed.tab_name = tabName;
+  formImportEntriesCache = [];
+  document.getElementById("form-import-entries-wrap").classList.add("hidden");
+  document.getElementById("form-import-entries-summary").textContent = "—";
+  showToast(`Tab set to "${tabName}". Check the column mapping for it.`, "success");
+  openFormImportMappingModal(source);
+}
+
 function openFormImportSourceModal() {
   document.getElementById("fi-source-name-input").value = "";
   document.getElementById("fi-source-sheet-input").value = "";
-  document.getElementById("fi-source-tab-input").value = "";
+  resetFormImportSourceTabSelect("Paste the sheet link first…");
   document.getElementById("fi-source-error").classList.add("hidden");
   document.getElementById("form-import-source-modal").classList.add("active");
 }
@@ -4770,12 +4893,17 @@ function openFormImportSourceModal() {
 async function saveFormImportSource() {
   const name = document.getElementById("fi-source-name-input").value.trim();
   const sheetInput = document.getElementById("fi-source-sheet-input").value.trim();
-  const tabName = document.getElementById("fi-source-tab-input").value.trim();
+  const tabName = document.getElementById("fi-source-tab-select").value.trim();
   const errEl = document.getElementById("fi-source-error");
   errEl.classList.add("hidden");
 
   if (!name || !sheetInput) {
     errEl.textContent = "Name and Sheet URL/ID are required.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  if (!tabName) {
+    errEl.textContent = "Pick the tab the form responses are in.";
     errEl.classList.remove("hidden");
     return;
   }
@@ -4786,7 +4914,7 @@ async function saveFormImportSource() {
 
   const { data, error } = await supabase
     .from("form_import_sources")
-    .insert({ name, sheet_id: sheetId, tab_name: tabName || null })
+    .insert({ name, sheet_id: sheetId, tab_name: tabName })
     .select()
     .single();
 
@@ -4979,16 +5107,18 @@ async function checkFormImportEntries(source) {
   if (coordinators) newContactsCoordinators = coordinators;
 
   const existingSet = new Set((existingList || []).map((c) => c.mob_no));
-  // De-dupe the Sheet itself too — keep the first occurrence of a phone number.
+  // Show EVERY contact from the chosen date, but flag the ones already in
+  // Master Contact — those stay visible with Add disabled. De-dupe the Sheet
+  // itself too — keep the first occurrence of a phone number.
   const seen = new Set();
   formImportEntriesCache = candidates.filter((c) => {
-    if (existingSet.has(c.mob_no) || seen.has(c.mob_no)) return false;
+    if (seen.has(c.mob_no)) return false;
     seen.add(c.mob_no);
     return true;
-  });
+  }).map((c) => ({ ...c, _exists: existingSet.has(c.mob_no) }));
 
   renderFormImportEntriesTable();
-  summaryEl.textContent = `Found ${formImportEntriesCache.length} new entr${formImportEntriesCache.length === 1 ? "y" : "ies"} (of ${candidates.length} row(s) read).`;
+  updateFormImportSummaryCount();
 }
 
 // Every contact field is always shown as an editable cell — whatever the
@@ -5004,52 +5134,52 @@ function renderFormImportEntriesTable() {
     return;
   }
 
-  tbody.innerHTML = formImportEntriesCache.map((entry, idx) => `
-    <tr data-index="${idx}">
+  tbody.innerHTML = formImportEntriesCache.map((entry, idx) => { const dis = entry._exists ? "disabled" : ""; return `
+    <tr data-index="${idx}" class="${entry._exists ? "fi-row-exists" : ""}">
       <td data-label="Time">${entry._timestampMs ? new Date(entry._timestampMs).toLocaleString() : "—"}</td>
-      <td data-label="Phone"><input class="inline-edit fi-entry-field" data-field="mob_no" data-index="${idx}" value="${escapeHtml(entry.mob_no || "")}" /></td>
-      <td data-label="Name"><input class="inline-edit fi-entry-field" data-field="name" data-index="${idx}" value="${escapeHtml(entry.name || "")}" /></td>
-      <td data-label="PG Name"><input class="inline-edit fi-entry-field" data-field="pg_name" data-index="${idx}" value="${escapeHtml(entry.pg_name || "")}" /></td>
-      <td data-label="Profession"><input class="inline-edit fi-entry-field" data-field="profession" data-index="${idx}" value="${escapeHtml(entry.profession || "")}" /></td>
-      <td data-label="Org / Company"><input class="inline-edit fi-entry-field" data-field="company_name" data-index="${idx}" value="${escapeHtml(entry.company_name || "")}" /></td>
+      <td data-label="Phone"><input ${dis} class="inline-edit fi-entry-field" data-field="mob_no" data-index="${idx}" value="${escapeHtml(entry.mob_no || "")}" /></td>
+      <td data-label="Name"><input ${dis} class="inline-edit fi-entry-field" data-field="name" data-index="${idx}" value="${escapeHtml(entry.name || "")}" /></td>
+      <td data-label="PG Name"><input ${dis} class="inline-edit fi-entry-field" data-field="pg_name" data-index="${idx}" value="${escapeHtml(entry.pg_name || "")}" /></td>
+      <td data-label="Profession"><input ${dis} class="inline-edit fi-entry-field" data-field="profession" data-index="${idx}" value="${escapeHtml(entry.profession || "")}" /></td>
+      <td data-label="Org / Company"><input ${dis} class="inline-edit fi-entry-field" data-field="company_name" data-index="${idx}" value="${escapeHtml(entry.company_name || "")}" /></td>
       <td data-label="W/S">
-        <select class="inline-edit fi-entry-ws-select" data-index="${idx}">
+        <select ${dis} class="inline-edit fi-entry-ws-select" data-index="${idx}">
           ${WS_ADMIN_OPTIONS.map((o) => `<option value="${o}" ${o === (entry.ws || "NA") ? "selected" : ""}>${o}</option>`).join("")}
         </select>
       </td>
       <td data-label="Gender">
-        <select class="inline-edit fi-entry-gender-select" data-index="${idx}">
+        <select ${dis} class="inline-edit fi-entry-gender-select" data-index="${idx}">
           ${GENDER_ADMIN_OPTIONS.map((o) => `<option value="${o}" ${o === (entry.gender || "") ? "selected" : ""}>${o || "—"}</option>`).join("")}
         </select>
       </td>
       <td data-label="Admin Tag to Users">
-        <select class="inline-edit fi-entry-tag-select" data-index="${idx}">
+        <select ${dis} class="inline-edit fi-entry-tag-select" data-index="${idx}">
           ${ADMIN_TAG_TO_USERS_OPTIONS.map((t) => `<option value="${t}" ${t === (entry.admin_tag_to_users || "") ? "selected" : ""}>${t || "—"}</option>`).join("")}
         </select>
       </td>
       <td data-label="Core Cultivation">
-        <select class="inline-edit fi-entry-cult-select" data-index="${idx}">
+        <select ${dis} class="inline-edit fi-entry-cult-select" data-index="${idx}">
           <option value="">—</option>
           ${newContactsCoordinators.map((u) => `<option value="${escapeHtml(u.user_name)}" ${u.user_name === (entry.core_cultivation || "") ? "selected" : ""}>${escapeHtml(u.user_name)}</option>`).join("")}
         </select>
       </td>
       <td data-label="Calling Purpose">
-        <select class="inline-edit fi-entry-event-select" data-index="${idx}">
+        <select ${dis} class="inline-edit fi-entry-event-select" data-index="${idx}">
           <option value="">— select —</option>
           ${eventsCache.map((e) => `<option value="${e.code}" ${e.code === (entry.calling_purpose || "") ? "selected" : ""}>${e.code}</option>`).join("")}
         </select>
       </td>
       <td data-label="GFY/AOMC">
-        <select class="inline-edit fi-entry-gyc-select" data-index="${idx}">
+        <select ${dis} class="inline-edit fi-entry-gyc-select" data-index="${idx}">
           ${GYC_STATUS_OPTIONS.map((t) => `<option value="${escapeHtml(t)}" ${t === (entry.gyc_status || "") ? "selected" : ""}>${escapeHtml(t) || "—"}</option>`).join("")}
         </select>
       </td>
-      <td data-label="Admin Remarks"><input class="inline-edit fi-entry-field" data-field="admin_remarks" data-index="${idx}" value="${escapeHtml(entry.admin_remarks || "")}" /></td>
+      <td data-label="Admin Remarks"><input ${dis} class="inline-edit fi-entry-field" data-field="admin_remarks" data-index="${idx}" value="${escapeHtml(entry.admin_remarks || "")}" /></td>
       <td class="no-export">
-        <button class="btn btn-primary fi-entry-add-btn" data-index="${idx}" style="padding:4px 10px;font-size:12px;">Add</button>
+        ${entry._exists ? `<span class="fi-in-master">✓ In Master</span>` : `<button class="btn btn-primary fi-entry-add-btn" data-index="${idx}" style="padding:4px 10px;font-size:12px;">Add</button>`}
       </td>
     </tr>
-  `).join("");
+  `; }).join("");
 
   tbody.querySelectorAll(".fi-entry-field").forEach((input) => {
     input.addEventListener("change", (e) => {
@@ -5138,7 +5268,9 @@ function buildFormImportContactPayload(entry, includeTimestamp) {
 
 function updateFormImportSummaryCount() {
   const summaryEl = document.getElementById("form-import-entries-summary");
-  summaryEl.textContent = `${formImportEntriesCache.length} new entr${formImportEntriesCache.length === 1 ? "y" : "ies"} remaining.`;
+  const total = formImportEntriesCache.length;
+  const newCount = formImportEntriesCache.filter((e) => !e._exists).length;
+  summaryEl.textContent = `${total} contact${total === 1 ? "" : "s"} · ${newCount} new (can be added) · ${total - newCount} already in Master.`;
 }
 
 async function addFormImportEntry(idx) {
@@ -5164,7 +5296,7 @@ async function addFormImportEntry(idx) {
         } else if (decision === "keep_existing") {
           showToast("Kept existing contact — entry skipped.", "success");
         }
-        formImportEntriesCache.splice(idx, 1);
+        entry._exists = true;
         renderFormImportEntriesTable();
         updateFormImportSummaryCount();
       });
@@ -5175,7 +5307,7 @@ async function addFormImportEntry(idx) {
     if (insErr) throw insErr;
 
     showToast(`${entry.name} added to Master Contacts!`, "success");
-    formImportEntriesCache.splice(idx, 1);
+    entry._exists = true;
     renderFormImportEntriesTable();
     updateFormImportSummaryCount();
   } catch (err) {
@@ -5185,7 +5317,8 @@ async function addFormImportEntry(idx) {
 }
 
 async function addAllFormImportEntries() {
-  if (!formImportEntriesCache.length) {
+  const pending = formImportEntriesCache.filter((e) => !e._exists);
+  if (!pending.length) {
     showToast("No new entries to add.", "warning");
     return;
   }
@@ -5195,7 +5328,7 @@ async function addAllFormImportEntries() {
   addAllBtn.textContent = "Processing…";
 
   try {
-    const mobNos = formImportEntriesCache.map((c) => c.mob_no);
+    const mobNos = pending.map((c) => c.mob_no);
     const { data: existingList, error } = await supabase.from("contacts").select("*").in("mob_no", mobNos);
     if (error) throw error;
 
@@ -5204,7 +5337,7 @@ async function addAllFormImportEntries() {
 
     const toInsert = [];
     duplicateQueue = [];
-    formImportEntriesCache.forEach((entry) => {
+    pending.forEach((entry) => {
       if (existingMap.has(entry.mob_no)) {
         duplicateQueue.push({ newContact: entry, existingContact: existingMap.get(entry.mob_no) });
       } else {
@@ -5219,8 +5352,9 @@ async function addAllFormImportEntries() {
       insertedCount = toInsert.length;
     }
 
-    formImportEntriesCache = duplicateQueue.map((d) => d.newContact);
+    toInsert.forEach((entry) => { entry._exists = true; });
     renderFormImportEntriesTable();
+    updateFormImportSummaryCount();
 
     if (duplicateQueue.length) {
       showToast(`Added ${insertedCount} contact(s). ${duplicateQueue.length} became duplicates in the meantime — resolve them below.`, "warning");
@@ -5253,8 +5387,9 @@ function runFormImportBulkDuplicateResolution() {
         const { error } = await supabase.from("contacts").update(buildFormImportContactPayload(dupItem.newContact)).eq("mob_no", dupItem.newContact.mob_no);
         if (error) throw error;
       }
-      formImportEntriesCache = formImportEntriesCache.filter((e) => e.mob_no !== dupItem.newContact.mob_no);
+      dupItem.newContact._exists = true;
       renderFormImportEntriesTable();
+      updateFormImportSummaryCount();
       currentDuplicateIndex++;
       runFormImportBulkDuplicateResolution();
     } catch (err) {

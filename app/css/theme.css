@@ -1482,6 +1482,10 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
 }
 .fi-card-delete:hover { background: rgba(220,38,38,0.12); color: var(--danger); }
 .fi-danger-btn { color: var(--danger); border-color: var(--danger); }
+#form-import-tab-select { min-width: 160px; max-width: 260px; }
+#form-import-entries-table tr.fi-row-exists td { background: rgba(5,150,105,0.06); }
+#form-import-entries-table tr.fi-row-exists td > :not(.fi-in-master) { opacity: 0.6; }
+.fi-in-master { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: rgba(5,150,105,0.14); color: var(--tulsi-dark); white-space: nowrap; }
 
 /* ============ HISTORY MODAL (call history / session attendance) ============
    A rigid <table> truncated long status/remarks text with nowrap+ellipsis and

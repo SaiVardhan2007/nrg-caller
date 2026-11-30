@@ -2913,6 +2913,7 @@
           <div class="panel-row no-wrap">
             <button id="form-import-back-btn" class="btn btn-secondary nowrap">← Back</button>
             <h3 class="section-title m0 nowrap" id="form-import-detail-title">Form</h3>
+            <div class="field inline nowrap"><span>Tab</span><select id="form-import-tab-select" disabled><option value="">Loading…</option></select></div>
             <button id="form-import-map-btn" class="btn btn-secondary nowrap">Map Columns</button>
             <button id="form-import-delete-source-btn" class="btn btn-secondary nowrap fi-danger-btn">Delete Form</button>
           </div>
@@ -2921,7 +2922,7 @@
         <div class="panel" id="form-import-entries-panel">
           <div class="panel-row no-wrap">
             <div class="field inline nowrap"><span>From date</span><input id="form-import-from-date" type="date" /></div>
-            <button id="form-import-recheck-btn" class="btn btn-primary nowrap">↻ Check for New Entries</button>
+            <button id="form-import-recheck-btn" class="btn btn-primary nowrap">↻ Check Entries</button>
             <p id="form-import-entries-summary" class="muted-text m0 nowrap">—</p>
             <button id="form-import-add-all-btn" class="btn btn-primary nowrap ml-auto">Add All to Master</button>
           </div>
@@ -3569,7 +3570,10 @@
     <h3>Connect Form</h3>
     <label class="field"><span>Friendly Name</span><input id="fi-source-name-input" type="text" placeholder="e.g. RY 2026 Registration" /></label>
     <label class="field"><span>Sheet URL or ID</span><input id="fi-source-sheet-input" type="text" placeholder="Paste the Google Sheet link or ID" /></label>
-    <label class="field"><span>Tab Name (optional)</span><input id="fi-source-tab-input" type="text" placeholder="Leave blank for the first tab" /></label>
+    <label class="field"><span>Tab (required)</span>
+      <select id="fi-source-tab-select" disabled><option value="">Paste the sheet link first…</option></select>
+    </label>
+    <p id="fi-source-tab-hint" class="muted-text m0"></p>
     <div id="fi-source-error" class="field-error hidden"></div>
     <div class="modal-actions">
       <button id="fi-source-cancel-btn" class="btn btn-secondary">Cancel</button>
