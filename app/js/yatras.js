@@ -920,7 +920,12 @@ function openTravelDownload() {
   const opts = (vals) => `<option value="">All</option>` + [...new Set(vals)].filter(Boolean).sort((a, b) => a.localeCompare(b)).map((v) => `<option>${escapeHtml(v)}</option>`).join("");
   $("trv-dl-for").innerHTML = opts(rowsCache.map((r) => (r.ticket_for || "").trim()));
   $("trv-dl-who").innerHTML = opts(rowsCache.flatMap(travellerNames));
-  ["trv-dl-from", "trv-dl-to", "trv-dl-sno-from", "trv-dl-sno-to"].forEach((id) => { $(id).value = ""; });
+  ["trv-dl-sno-from", "trv-dl-sno-to"].forEach((id) => { $(id).value = ""; });
+  // dates default to the full range of the sheet; picking a From date moves To to the same day
+  const dates = rowsCache.map((r) => String(r.journey_date || "").slice(0, 10)).filter(Boolean).sort();
+  $("trv-dl-from").value = dates[0] || "";
+  $("trv-dl-to").value = dates[dates.length - 1] || "";
+  $("trv-dl-from").onchange = () => { $("trv-dl-to").value = $("trv-dl-from").value; };
   $("trv-dl-sno-to").placeholder = String(rowsCache.length);
   $("trv-dl-error").classList.add("hidden");
   $("yatra-trv-dl-modal").classList.add("active");
@@ -933,14 +938,14 @@ function travelDownload() {
   const forVal = $("trv-dl-for").value, who = $("trv-dl-who").value;
   const errorEl = $("trv-dl-error");
   const fail = (msg) => { errorEl.textContent = msg; errorEl.classList.remove("hidden"); };
-  if (from && to && to < from) return fail("The To date & time can't be before the From date & time.");
+  if (from && to && to < from) return fail("The To date can't be before the From date.");
   if (sFrom > sTo) return fail("The first serial number can't be larger than the last.");
   const rows = rowsCache.map((r, i) => ({ r, sno: i + 1 })).filter(({ r, sno }) =>
     sno >= sFrom && sno <= sTo
     && (!forVal || (r.ticket_for || "").trim() === forVal)
     && (!who || travellerNames(r).includes(who))
-    && (!from || (r.journey_date && String(r.journey_date).slice(0, 16) >= from))
-    && (!to || (r.journey_date && String(r.journey_date).slice(0, 16) <= to)));
+    && (!from || (r.journey_date && String(r.journey_date).slice(0, 10) >= from))
+    && (!to || (r.journey_date && String(r.journey_date).slice(0, 10) <= to)));
   if (!rows.length) return fail("No travel rows match those filters.");
   $("yatra-trv-dl-modal").classList.remove("active");
   downloadSpec(inScreenOrder({

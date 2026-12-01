@@ -1424,7 +1424,8 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
 }
 .modal.active { display: flex; animation: fadeUp 0.2s ease; }
 .modal-box {
-  background: var(--cream); border-radius: var(--radius-lg); padding: 26px; width: 100%; max-width: 440px;
+  --modal-pad: 26px;
+  background: var(--cream); border-radius: var(--radius-lg); padding: var(--modal-pad); width: 100%; max-width: 440px;
   max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(0,0,0,0.35);
 }
 .modal-box h3 { margin-top: 0; color: var(--tulsi-dark); font-weight: 800; }
@@ -4117,6 +4118,19 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
   max-height: none;
 }
 
+/* Popups whose table scrolls with the popup box itself (wrap has no scroll of
+   its own): a sticky header pins to the box's padding edge, which left it
+   ~1cm below the top with rows peeking above it. Pull it up by that padding. */
+#general-data-table-wrap th,
+#followup-data-table-wrap th,
+#cc-general-data-table-wrap th,
+#bs-general-data-table-wrap th,
+#bs-tapasya-table-wrap th,
+#ba-general-data-table-wrap th,
+#bs-redeem-requests-table-wrap th {
+  top: calc(-1 * var(--modal-pad, 26px));
+}
+
 /* Download preview: a white "sheet of paper" so what you see is what prints. */
 .yatra-preview-stage { background: #e9e5de; border-radius: var(--radius-sm); padding: 14px; max-height: 58vh; overflow: auto; }
 .yatra-paper { background: #fff; color: #2a2520; margin: 0 auto; padding: 22px 24px; max-width: 820px; box-shadow: 0 2px 10px rgba(0,0,0,.18); border-radius: 2px; }
@@ -4168,7 +4182,7 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
   .yatra-extra-row .btn { flex: 1; min-width: 0; white-space: normal; }
   .yatra-meal-toggle .btn { flex: 1 1 calc(50% - 8px); min-width: 0; white-space: normal; }
   #yatra-modal .modal-box, #yatra-entry-modal .modal-box, #yatra-slot-modal .modal-box, #yatra-dl-modal .modal-box,
-  #yatra-email-modal .modal-box, #yatra-stat-modal .modal-box, #yatra-preview-modal .modal-box { padding: 18px 14px; max-height: 92vh; }
+  #yatra-email-modal .modal-box, #yatra-stat-modal .modal-box, #yatra-preview-modal .modal-box { --modal-pad: 18px; padding: 18px 14px; max-height: 92vh; }
   #yatra-entry-modal .modal-box, #yatra-stat-modal .modal-box, #yatra-preview-modal .modal-box { max-width: 100%; width: 100%; }
   /* the sheet keeps its natural column widths and scrolls sideways, instead of
      squeezing every column until words break letter by letter */
@@ -4214,6 +4228,7 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
     width: 100%; max-width: 100%; box-sizing: border-box;
     max-height: 92vh; max-height: 92dvh;
     border-radius: 18px 18px 0 0;
+    --modal-pad: 18px;
     padding: 18px 14px calc(18px + env(safe-area-inset-bottom));
     -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   }
