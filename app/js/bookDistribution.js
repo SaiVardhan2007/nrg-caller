@@ -2403,14 +2403,10 @@ export async function initCommander() {
   const tbody = document.getElementById("commander-body");
   tbody.innerHTML = `<tr><td colspan="11" class="loading-row">Loading…</td></tr>`;
 
-  // Commander only ever sees the last 72 hours (rolling), enforced at query
-  // level so date filters can only narrow within that window.
-  const since72h = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
   const [{ data, error }, placeNames] = await Promise.all([
     supabase
       .from("book_outward_stock")
       .select("id,name,language,sold_price,quantity,sold_area,event,sold_by,created_at,realised")
-      .gte("created_at", since72h)
       .order("created_at", { ascending: false }),
     fetchPlaceNames(),
   ]);
