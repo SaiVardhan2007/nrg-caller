@@ -848,7 +848,11 @@
                   <th draggable="true" data-label="Name">Name</th>
                   <th draggable="true" data-label="Selling Price">
                     <div class="th-label">Selling Price</div>
-                    <input type="number" id="bd-th-filter-selling-price" class="th-filter" placeholder="All" />
+                    <select id="bd-th-filter-selling-price" class="th-filter">
+                      <option value="__ALL__">All</option>
+                      <option value="empty">Empty</option>
+                      <option value="filled">Has price</option>
+                    </select>
                   </th>
                   <th draggable="true" data-label="Language">
                     <div class="th-label">Language</div>
@@ -863,6 +867,7 @@
                     <div class="th-label">Current Stock</div>
                     <input type="number" id="bd-th-filter-current-stock" class="th-filter" placeholder="All" />
                   </th>
+                  <th draggable="true" data-label="Order Qty">Order Qty</th>
                   <th draggable="true" data-label="Min Stock">
                     <div class="th-label">Min Stock</div>
                     <input type="number" min="0" id="bd-th-filter-min-stock" class="th-filter" placeholder="All" />
@@ -875,7 +880,7 @@
                 </tr>
               </thead>
               <tbody id="book-dashboard-body">
-                <tr><td colspan="13" class="loading-row">Loading…</td></tr>
+                <tr><td colspan="14" class="loading-row">Loading…</td></tr>
               </tbody>
             </table>
           </div>
@@ -1268,7 +1273,7 @@
                   <th data-label="S.No">S.No</th>
                   <th data-label="Book Name">Book Name</th>
                   <th data-label="Language">Language</th>
-                  <th data-label="Order Quantity">Order Quantity</th>
+                  <th data-label="Order Quantity">Order Quantity <button type="button" id="br-clear-order-btn" class="th-clear-btn" title="Clear all Order Quantity values" aria-label="Clear all Order Quantity values">🗑</button></th>
                   <th data-label="Received Quantity">Received Quantity</th>
                 </tr>
               </thead>

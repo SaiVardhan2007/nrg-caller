@@ -2112,6 +2112,19 @@ function wireRequirement() {
     if ((field === "order_qty" && show === "ordered") || (field === "received_qty" && show === "not-received")) renderRequirementRows();
   });
 
+  document.getElementById("br-clear-order-btn").addEventListener("click", async () => {
+    if (!requirementCache.some((r) => r.order_qty !== null && r.order_qty !== undefined)) {
+      showToast("Order Quantity is already empty", "info");
+      return;
+    }
+    if (!confirm("Clear the Order Quantity of ALL books? This cannot be undone.")) return;
+    const { error } = await supabase.from("book_requirement").update({ order_qty: null }).not("order_qty", "is", null);
+    if (error) { showToast("Clear failed: " + error.message, "error"); return; }
+    requirementCache.forEach((r) => { r.order_qty = null; });
+    renderRequirementRows();
+    showToast("Order Quantity cleared", "success");
+  });
+
   document.getElementById("br-export-btn").addEventListener("click", () => {
     const rows = visibleRequirementRows();
     downloadSpec({
@@ -2429,12 +2442,11 @@ export async function initCommander() {
 const DASHBOARD_COLUMNS_KEY = "nrg-book-dashboard-column-order";
 const DEFAULT_DASHBOARD_COLUMNS = [
   "S.No", "Name", "Selling Price", "Language", "Total Inward", "Avg Purchase Price", "Current Stock",
-  "Min Stock", "Current Stock Value", "Total Sold", "Avg Selling Price", "Total Sales Value", "Profit",
+  "Order Qty", "Min Stock", "Current Stock Value", "Total Sold", "Avg Selling Price", "Total Sales Value", "Profit",
 ];
 const DASHBOARD_SELECT_FILTERS = [["bd-filter-language", "language"]];
 const DASHBOARD_NUMBER_FILTERS = [
   ["bd-th-filter-current-stock", "currentStock"],
-  ["bd-th-filter-selling-price", "standardSellingPrice"],
   ["bd-th-filter-min-stock", "minStock"],
 ];
 let dashboardStatsCache = [];
@@ -2577,7 +2589,7 @@ function wireDashboardFilters() {
   document.getElementById("bd-sort").addEventListener("change", applyDashboardFilters);
   pairFilterControls("bd-filter-language", "bd-th-filter-language", applyDashboardFilters);
   document.getElementById("bd-th-filter-current-stock")?.addEventListener("input", debounce(applyDashboardFilters, 200));
-  document.getElementById("bd-th-filter-selling-price")?.addEventListener("input", debounce(applyDashboardFilters, 200));
+  document.getElementById("bd-th-filter-selling-price")?.addEventListener("change", applyDashboardFilters);
   document.getElementById("bd-th-filter-min-stock")?.addEventListener("input", debounce(applyDashboardFilters, 200));
   document.getElementById("bd-filter-low-stock-btn").addEventListener("click", (e) => {
     dashboardLowStockOnly = !dashboardLowStockOnly;
@@ -2620,6 +2632,7 @@ function computeBookStats(book) {
     key: book.key, name: book.name, language: book.language,
     standardSellingPrice: book.standardSellingPrice ?? null,
     minStock: book.minStock ?? null,
+    orderQty: book.orderQty ?? null,
     totalInwardQty, avgPurchasePrice, totalPurchaseValue,
     totalSoldQty, avgSellingPrice, totalSalesValue,
     currentStock, currentStockValue, profit,
@@ -2628,21 +2641,25 @@ function computeBookStats(book) {
 
 async function renderDashboard() {
   const tbody = document.getElementById("book-dashboard-body");
-  tbody.innerHTML = `<tr><td colspan="13" class="loading-row">Loading…</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="14" class="loading-row">Loading…</td></tr>`;
 
-  const [{ data: inward, error: inErr }, { data: outward, error: outErr }, { data: standardPrices, error: spErr }] = await Promise.all([
+  const [{ data: inward, error: inErr }, { data: outward, error: outErr }, { data: standardPrices, error: spErr }, { data: requirements }] = await Promise.all([
     fetchAllPages(() => supabase.from("book_inward_stock").select("name,language,purchase_price,quantity,purchased_from,created_at")),
     fetchAllPages(() => supabase.from("book_outward_stock").select("name,language,sold_price,quantity,sold_area,sold_by,created_at")),
     supabase.from("book_standard_prices").select("book_key,standard_selling_price,min_stock"),
+    // Order Quantity lives in book_requirement (same value as the Book Requests page);
+    // a load failure there must not break the dashboard, so its error is ignored.
+    supabase.from("book_requirement").select("name,language,order_qty"),
   ]);
 
   if (inErr || outErr || spErr) {
-    tbody.innerHTML = `<tr><td colspan="13" class="loading-row">Could not load dashboard data.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" class="loading-row">Could not load dashboard data.</td></tr>`;
     return;
   }
 
   const standardPriceByKey = new Map((standardPrices || []).map((r) => [r.book_key, r.standard_selling_price]));
   const minStockByKey = new Map((standardPrices || []).map((r) => [r.book_key, r.min_stock]));
+  const orderQtyByKey = new Map((requirements || []).map((r) => [bookKey(r.name, r.language), r.order_qty]));
 
   dashboardBooks = new Map();
   (inward || []).forEach((r) => {
@@ -2658,6 +2675,7 @@ async function renderDashboard() {
   dashboardBooks.forEach((book, key) => {
     book.standardSellingPrice = standardPriceByKey.get(key) ?? null;
     book.minStock = minStockByKey.get(key) ?? null;
+    book.orderQty = orderQtyByKey.get(key) ?? null;
   });
 
   dashboardStatsCache = Array.from(dashboardBooks.values()).map(computeBookStats);
@@ -2672,7 +2690,7 @@ function isLowStock(s) {
 function renderDashboardRows(rows, emptyMessage) {
   const tbody = document.getElementById("book-dashboard-body");
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="13" class="muted-text">${emptyMessage}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" class="muted-text">${emptyMessage}</td></tr>`;
     return;
   }
 
@@ -2685,6 +2703,7 @@ function renderDashboardRows(rows, emptyMessage) {
       <td data-label="Total Inward">${s.totalInwardQty ? `<button type="button" class="cell-chip bd-detail-btn" data-kind="inward">${s.totalInwardQty}</button>` : "0"}</td>
       <td data-label="Avg Purchase Price">${s.totalInwardQty ? `<button type="button" class="cell-chip bd-detail-btn" data-kind="purchase-prices">${fmtMoney(s.avgPurchasePrice)}</button>` : "—"}</td>
       <td data-label="Current Stock"><span class="cell-chip">${s.currentStock}</span></td>
+      <td data-label="Order Qty"><input class="inline-edit bd-order-qty" type="number" min="0" step="1" value="${s.orderQty ?? ""}" /></td>
       <td data-label="Min Stock"><input class="inline-edit bd-min-stock" type="number" min="0" step="1" value="${s.minStock ?? ""}" /></td>
       <td data-label="Current Stock Value">${fmtMoney(s.currentStockValue)}</td>
       <td data-label="Total Sold">${s.totalSoldQty ? `<button type="button" class="cell-chip bd-detail-btn" data-kind="outward">${s.totalSoldQty}</button>` : "0"}</td>
@@ -2719,6 +2738,28 @@ function renderDashboardRows(rows, emptyMessage) {
       book.standardSellingPrice = value;
       const cached = dashboardStatsCache.find((r) => r.key === key);
       if (cached) cached.standardSellingPrice = value;
+    });
+  });
+
+  tbody.querySelectorAll(".bd-order-qty").forEach((el) => {
+    el.addEventListener("change", async (e) => {
+      const key = e.target.closest("tr").dataset.key;
+      const book = dashboardBooks.get(key);
+      const raw = e.target.value.trim();
+      const value = raw === "" ? null : Math.max(0, Math.round(Number(raw)));
+
+      // Same table/row the Book Requests page edits, so both pages stay in sync.
+      const { error } = await supabase.from("book_requirement")
+        .upsert({ name: book.name, language: book.language || "", order_qty: value }, { onConflict: "name,language" });
+      if (error) {
+        showToast("Update failed: " + error.message, "error");
+        e.target.value = book.orderQty ?? "";
+        return;
+      }
+      book.orderQty = value;
+      e.target.value = value ?? "";
+      const cached = dashboardStatsCache.find((r) => r.key === key);
+      if (cached) cached.orderQty = value;
     });
   });
 
@@ -2835,12 +2876,22 @@ async function cascadeBookRename(record, field, value) {
   return true;
 }
 
+// Selling Price header dropdown: All / only books with no selling price set / only books with one.
+function matchesSellingPriceFilter(s) {
+  const mode = document.getElementById("bd-th-filter-selling-price")?.value;
+  const empty = s.standardSellingPrice === null || s.standardSellingPrice === undefined;
+  if (mode === "empty") return empty;
+  if (mode === "filled") return !empty;
+  return true;
+}
+
 function applyDashboardFilters() {
   const search = document.getElementById("bd-search")?.value.trim().toLowerCase() || "";
   let rows = dashboardStatsCache.filter((s) =>
     matchesSearch(s, search, ["name"]) &&
     matchesSelectFilters(s, DASHBOARD_SELECT_FILTERS) &&
     matchesNumberFilters(s, DASHBOARD_NUMBER_FILTERS) &&
+    matchesSellingPriceFilter(s) &&
     (!dashboardLowStockOnly || isLowStock(s))
   );
   rows = sortRows(rows, document.getElementById("bd-sort")?.value, "name-asc");
