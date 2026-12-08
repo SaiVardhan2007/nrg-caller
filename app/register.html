@@ -109,7 +109,9 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const BUCKET = "yatra-registrations";
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 const $ = (id) => document.getElementById(id);
-const yatraId = new URLSearchParams(location.search).get("y");
+const qs = new URLSearchParams(location.search);
+const slug = (qs.get("c") || "").toLowerCase();       // short link: /r/<code>
+let yatraId = qs.get("y");                              // older long links: ?y=<id>
 
 let yatra = null;
 let alreadyRegistered = false;
@@ -127,9 +129,14 @@ const showMsg = (html) => { $("msg").innerHTML = html; $("msg").classList.remove
 const showErr = (t) => { $("err").textContent = t; $("err").classList.toggle("hidden", !t); };
 
 async function init() {
-  if (!/^[0-9a-f-]{36}$/i.test(yatraId || "")) return showMsg(`<p class="err">This registration link is not valid.</p>`);
-  const { data, error } = await sb.from("yatras").select("id,name,reg_cost,reg_discount_cost,reg_discount_msg,reg_upi_id,reg_poster_path,reg_open").eq("id", yatraId).maybeSingle();
-  if (error || !data) return showMsg(`<p class="err">This registration link is not valid.</p>`);
+  const bad = () => showMsg(`<p class="err">This registration link is not valid.</p>`);
+  let q = sb.from("yatras").select("id,name,reg_cost,reg_discount_cost,reg_discount_msg,reg_upi_id,reg_poster_path,reg_open");
+  if (/^[a-z0-9]{3,12}$/.test(slug)) q = q.eq("reg_slug", slug);
+  else if (/^[0-9a-f-]{36}$/i.test(yatraId || "")) q = q.eq("id", yatraId);
+  else return bad();
+  const { data, error } = await q.maybeSingle();
+  if (error || !data) return bad();
+  yatraId = data.id;
   yatra = data;
   document.title = `${yatra.name} — Registration`;
   $("title").textContent = yatra.name;

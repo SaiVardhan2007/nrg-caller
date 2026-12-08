@@ -30,8 +30,10 @@ let rows = [];
 let masterPhones = new Set();
 let dashPhones = new Set();
 
-export function registerLink(id) {
-  return new URL(`register.html?y=${id}`, location.href).href;
+// short link /r/<code> (rewritten to register.html by vercel.json); falls back
+// to the long ?y=<id> form for a yatra that somehow has no code yet
+export function registerLink(y) {
+  return y.reg_slug ? new URL(`r/${y.reg_slug}`, location.href).href : new URL(`register.html?y=${y.id}`, location.href).href;
 }
 
 // Shrinks an image to maxSide px JPEG so uploads stay small (and the daily
@@ -237,7 +239,7 @@ export async function renderRegisterPane(y, container) {
   pane = container;
   yatra = y;
   // settings may have changed since the yatra list was loaded
-  const { data: fresh, error: se } = await supabase.from("yatras").select("reg_cost,reg_discount_cost,reg_discount_msg,reg_upi_id,reg_open,reg_poster_path").eq("id", y.id).maybeSingle();
+  const { data: fresh, error: se } = await supabase.from("yatras").select("reg_slug,reg_cost,reg_discount_cost,reg_discount_msg,reg_upi_id,reg_open,reg_poster_path").eq("id", y.id).maybeSingle();
   if (se) {
     pane.innerHTML = `<p class="loading-row">Could not load. Has supabase/yatra-register.sql been run?</p>`;
     return;
@@ -249,7 +251,7 @@ export async function renderRegisterPane(y, container) {
         <h4>Public registration link</h4>
         <p class="muted-text">Anyone with this link can register for ${escapeHtml(yatra.name)} — no login needed.</p>
         <div class="yreg-link-row">
-          <input id="yreg-link" type="text" readonly value="${escapeHtml(registerLink(yatra.id))}" />
+          <input id="yreg-link" type="text" readonly value="${escapeHtml(registerLink(yatra))}" />
           <button id="yreg-copy-btn" type="button" class="btn btn-primary toolbar-btn">Copy Link</button>
           <button id="yreg-open-btn" type="button" class="btn btn-secondary toolbar-btn">Open</button>
         </div>

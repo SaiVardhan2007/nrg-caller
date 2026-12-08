@@ -1,5 +1,14 @@
 {
   "crons": [
-    { "path": "/api/cron/db-export", "schedule": "0 15 * * *" }
+    {
+      "path": "/api/cron/db-export",
+      "schedule": "0 15 * * *"
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/r/:code",
+      "destination": "/register.html?c=:code"
+    }
   ]
 }
