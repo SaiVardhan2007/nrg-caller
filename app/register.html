@@ -186,9 +186,10 @@ async function lookup(phone) {
 const hasDiscount = () => yatra.reg_cost != null && yatra.reg_discount_cost != null && Number(yatra.reg_discount_cost) < Number(yatra.reg_cost);
 const finalCost = () => (isCoordinator && hasDiscount() ? Number(yatra.reg_discount_cost) : yatra.reg_cost);
 const priceRows = () => {
-  const off = Number(yatra.reg_cost) - Number(yatra.reg_discount_cost);
+  // discount shown as a percentage of the trip cost, e.g. 5000 -> 3750 = "Flat 25%"
+  const pct = Math.round(((Number(yatra.reg_cost) - Number(yatra.reg_discount_cost)) / Number(yatra.reg_cost)) * 1000) / 10;
   return `<div class="row"><span>Trip cost</span><span>${money(yatra.reg_cost)}</span></div>` +
-    `<div class="row"><span>Discount</span><span>− ${money(off)}</span></div>` +
+    `<div class="row"><span>Discount</span><span>Flat ${pct}%</span></div>` +
     `<div class="row big"><span>You pay</span><span>${money(yatra.reg_discount_cost)}</span></div>`;
 };
 
