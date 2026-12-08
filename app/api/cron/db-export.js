@@ -72,7 +72,7 @@ const safe = (t) => String(t || "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|
 
 async function backupRegistrationMedia(transporter, today) {
   const regRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/yatra_registrations?select=id,yatra_id,name,phone,photo_path,payment_path,created_at&media_backed_up_at=is.null&order=created_at.asc&limit=300`,
+    `${SUPABASE_URL}/rest/v1/yatra_registrations?select=id,yatra_id,name,phone,photo_path,aadhar_path,payment_path,created_at&media_backed_up_at=is.null&order=created_at.asc&limit=300`,
     { headers: sbHeaders }
   );
   if (!regRes.ok) throw new Error(`registrations: ${regRes.status} ${await regRes.text()}`);
@@ -94,7 +94,7 @@ async function backupRegistrationMedia(transporter, today) {
   for (const r of regs) {
     const files = [];
     try {
-      for (const [kind, path] of [["photo", r.photo_path], ["payment", r.payment_path]]) {
+      for (const [kind, path] of [["photo", r.photo_path], ["aadhaar", r.aadhar_path], ["payment", r.payment_path]]) {
         if (!path) continue;
         const content = await download(path);
         const ext = (path.match(/\.(\w+)$/) || [, "jpg"])[1];
@@ -122,10 +122,10 @@ async function backupRegistrationMedia(transporter, today) {
     await transporter.sendMail({
       from: SMTP_USER,
       to: DB_EXPORT_TO,
-      subject: `NRG Caller — Yatra registration photos & payment screenshots (${today}) ${i + 1}/${batches.length}`,
+      subject: `NRG Caller — Yatra registration photos, Aadhaar & payment screenshots (${today}) ${i + 1}/${batches.length}`,
       text:
-        `Automated daily media backup: the photos and payment screenshots of ${b.regs.length} yatra registration(s) ` +
-        `not backed up before. File names are Yatra_Name_Phone_photo/payment.`,
+        `Automated daily media backup: the photos, Aadhaar photos and payment screenshots of ${b.regs.length} yatra registration(s) ` +
+        `not backed up before. File names are Yatra_Name_Phone_photo/aadhaar/payment.`,
       attachments: b.attachments,
     });
     await fetch(`${SUPABASE_URL}/rest/v1/yatra_registrations?id=in.(${b.regs.map((r) => r.id).join(",")})`, {

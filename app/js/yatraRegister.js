@@ -79,6 +79,7 @@ function rowHtml(r, i) {
     <td>${fmtMoney(r.amount)}</td>
     <td>${r.payment_type}</td>
     <td>${thumb(r.photo_path, "Photo")}</td>
+    <td>${thumb(r.aadhar_path, "Aadhaar")}</td>
     <td>${thumb(r.payment_path, "Payment screenshot")}</td>
     <td>${fmtWhen(r.created_at)}</td>
     <td><div class="yreg-actions">${action}<button type="button" class="cell-chip danger yreg-del-btn" data-id="${r.id}" title="Delete registration">🗑</button></div></td>
@@ -92,7 +93,7 @@ function renderRows() {
   $("yreg-count").textContent = `${rows.length} registration${rows.length === 1 ? "" : "s"} · ${pending} not yet in Dashboard`;
   body.innerHTML = rows.length
     ? rows.map(rowHtml).join("")
-    : `<tr><td colspan="11" class="loading-row">No registrations yet — share the link above.</td></tr>`;
+    : `<tr><td colspan="12" class="loading-row">No registrations yet — share the link above.</td></tr>`;
 }
 
 async function addToDashboard(id) {
@@ -131,8 +132,8 @@ async function addToDashboard(id) {
 
 async function deleteRegistration(id) {
   const r = rows.find((x) => x.id === id);
-  if (!r || !confirm(`Delete ${r.name}'s registration? Their photo and payment screenshot are removed too.`)) return;
-  const files = [r.photo_path, r.payment_path].filter(Boolean);
+  if (!r || !confirm(`Delete ${r.name}'s registration? Their photo, Aadhaar and payment screenshot are removed too.`)) return;
+  const files = [r.photo_path, r.aadhar_path, r.payment_path].filter(Boolean);
   if (files.length) await supabase.storage.from(BUCKET).remove(files);
   const { error } = await supabase.from("yatra_registrations").delete().eq("id", id);
   if (error) return showToast(error.message, "error");
@@ -280,8 +281,8 @@ export async function renderRegisterPane(y, container) {
         <h4>Registrations <span id="yreg-count" class="muted-text"></span></h4>
         <div class="table-wrap">
           <table class="data-table" id="yreg-table">
-            <thead><tr><th>S.No</th><th>Name</th><th>Phone</th><th>DOB</th><th>Type</th><th>Trip Cost</th><th>Payment</th><th>Photo</th><th>Screenshot</th><th>Registered</th><th>Action</th></tr></thead>
-            <tbody id="yreg-tbody"><tr><td colspan="11" class="loading-row">Loading…</td></tr></tbody>
+            <thead><tr><th>S.No</th><th>Name</th><th>Phone</th><th>DOB</th><th>Type</th><th>Trip Cost</th><th>Payment</th><th>Photo</th><th>Aadhaar</th><th>Screenshot</th><th>Registered</th><th>Action</th></tr></thead>
+            <tbody id="yreg-tbody"><tr><td colspan="12" class="loading-row">Loading…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -292,6 +293,6 @@ export async function renderRegisterPane(y, container) {
     await loadRegistrations();
     renderRows();
   } catch (err) {
-    $("yreg-tbody").innerHTML = `<tr><td colspan="11" class="loading-row">Could not load registrations: ${escapeHtml(err.message || String(err))}</td></tr>`;
+    $("yreg-tbody").innerHTML = `<tr><td colspan="12" class="loading-row">Could not load registrations: ${escapeHtml(err.message || String(err))}</td></tr>`;
   }
 }

@@ -74,6 +74,13 @@
         <input id="photo" type="file" accept="image/*" />
       </div>
 
+      <label>Aadhaar photo</label>
+      <div class="file">
+        <img id="aadharPrev" class="hidden" alt="" />
+        <button type="button" class="btn sec" id="aadharBtn">Attach Aadhaar photo</button>
+        <input id="aadhar" type="file" accept="image/*" />
+      </div>
+
       <label for="ptype">Payment</label>
       <select id="ptype"><option value="">Select…</option><option value="Complete">Complete</option><option value="Partial">Partial</option></select>
 
@@ -232,6 +239,7 @@ function wireFile(btnId, inputId, prevId) {
   });
 }
 wireFile("photoBtn", "photo", "photoPrev");
+wireFile("aadharBtn", "aadhar", "aadharPrev");
 wireFile("payBtn", "pay", "payPrev");
 
 async function compress(file) {
@@ -261,11 +269,13 @@ $("form").addEventListener("submit", async (e) => {
   const ptype = $("ptype").value;
   const photo = $("photo").files[0];
   const pay = $("pay").files[0];
+  const aadhar = $("aadhar").files[0];
   if (phone.length !== 10) return showErr("Please enter a valid 10-digit phone number.");
   if (alreadyRegistered) return showErr("This number is already registered.");
   if (!name) return showErr("Please enter your name.");
   if (!dob) return showErr("Please enter your date of birth.");
   if (!photo) return showErr("Please attach your photo.");
+  if (!aadhar) return showErr("Please attach your Aadhaar photo.");
   if (!ptype) return showErr("Please select Complete or Partial payment.");
   if (!pay) return showErr("Please attach your payment screenshot.");
 
@@ -275,11 +285,12 @@ $("form").addEventListener("submit", async (e) => {
   const uploaded = [];
   try {
     const photoPath = await upload("photos", photo); uploaded.push(photoPath);
+    const aadharPath = await upload("aadhaar", aadhar); uploaded.push(aadharPath);
     const payPath = await upload("payments", pay); uploaded.push(payPath);
     const amount = finalCost();
     const { error } = await sb.from("yatra_registrations").insert({
       yatra_id: yatraId, phone, name, dob, is_coordinator: isCoordinator && hasDiscount(), amount: amount ?? null,
-      payment_type: ptype, photo_path: photoPath, payment_path: payPath,
+      payment_type: ptype, photo_path: photoPath, aadhar_path: aadharPath, payment_path: payPath,
     });
     if (error) throw error;
     showMsg(`<div class="ok"><h2>🙏 Registered!</h2><p>Thank you, ${name.replace(/[<>&]/g, "")}. Your registration for <b>${yatra.name.replace(/[<>&]/g, "")}</b> has been received.</p></div>`);
