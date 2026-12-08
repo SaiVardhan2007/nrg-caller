@@ -19,7 +19,15 @@
   input:focus, select:focus { outline:none; border-color: var(--tulsi); }
   input[readonly] { background:#f3f1e8; }
   .hint { font-size:13px; color:var(--muted); margin-top:6px; }
-  .cost { margin-top:10px; padding:12px; border-radius:10px; background:#ecfdf5; border:1.5px solid #a7f3d0; font-weight:800; color:var(--tulsi-dark); font-size:17px; }
+  .cost { margin:16px 18px 0; padding:14px; border-radius:12px; background:#ecfdf5; border:1.5px solid #a7f3d0; font-weight:800; color:var(--tulsi-dark); font-size:18px; text-align:center; }
+  .cost .row { display:flex; justify-content:space-between; gap:10px; font-size:16px; padding:3px 0; }
+  .cost .row.big { font-size:20px; border-top:1.5px solid #a7f3d0; margin-top:6px; padding-top:8px; }
+  .cost s { opacity:.6; }
+  .pop { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:50; width:min(88vw,380px); background:#fff; border:4px solid var(--tulsi); border-radius:18px; padding:20px; box-shadow:0 20px 60px rgba(0,0,0,.35); text-align:center; animation: pop .25s ease; }
+  .pop .m { font-weight:800; font-size:17px; color:var(--tulsi-dark); margin-bottom:12px; white-space:pre-wrap; }
+  .pop .row { display:flex; justify-content:space-between; font-weight:700; font-size:16px; padding:4px 0; }
+  .pop .row.big { font-size:20px; color:var(--tulsi-dark); border-top:1.5px solid var(--sand); margin-top:6px; padding-top:8px; }
+  @keyframes pop { from { opacity:0; transform:translate(-50%,-46%) scale(.95); } to { opacity:1; transform:translate(-50%,-50%) scale(1); } }
   .upi-row { display:flex; gap:8px; }
   .upi-row input { flex:1; min-width:0; }
   button { font:inherit; cursor:pointer; }
@@ -42,6 +50,9 @@
   <img id="poster" class="poster hidden" alt="" />
   <div class="head"><h1 id="title">Registration</h1><p id="sub">Fill in your details to register.</p></div>
   <div id="msg" class="msg hidden"></div>
+<div id="pop" class="pop hidden"></div>
+
+  <div id="cost" class="cost hidden"></div>
 
   <form id="form" class="hidden" autocomplete="off" novalidate>
     <label for="phone">Phone number</label>
@@ -55,10 +66,6 @@
 
       <label for="dob">Date of birth</label>
       <input id="dob" type="date" />
-
-      <label for="cat">Working / Student</label>
-      <select id="cat"><option value="">Select…</option><option value="Working">Working</option><option value="Student">Student</option></select>
-      <div id="cost" class="cost hidden"></div>
 
       <label>Your photo</label>
       <div class="file">
@@ -100,12 +107,12 @@ const yatraId = new URLSearchParams(location.search).get("y");
 let yatra = null;
 let alreadyRegistered = false;
 let lookedUp = "";
+let isCoordinator = false;
 let autofilled = false; // name/dob/category came from a lookup — clear them if the number changes
 function clearAutofill() {
   if (!autofilled) return;
-  $("name").value = ""; $("dob").value = ""; $("cat").value = "";
+  $("name").value = ""; $("dob").value = "";
   autofilled = false;
-  paintCost();
 }
 
 const money = (v) => "₹" + Number(v).toLocaleString("en-IN");
@@ -114,7 +121,7 @@ const showErr = (t) => { $("err").textContent = t; $("err").classList.toggle("hi
 
 async function init() {
   if (!/^[0-9a-f-]{36}$/i.test(yatraId || "")) return showMsg(`<p class="err">This registration link is not valid.</p>`);
-  const { data, error } = await sb.from("yatras").select("id,name,reg_working_cost,reg_student_cost,reg_upi_id,reg_poster_path,reg_open").eq("id", yatraId).maybeSingle();
+  const { data, error } = await sb.from("yatras").select("id,name,reg_cost,reg_discount_cost,reg_discount_msg,reg_upi_id,reg_poster_path,reg_open").eq("id", yatraId).maybeSingle();
   if (error || !data) return showMsg(`<p class="err">This registration link is not valid.</p>`);
   yatra = data;
   document.title = `${yatra.name} — Registration`;
@@ -128,6 +135,7 @@ async function init() {
     $("sub").textContent = "";
     return showMsg(`<p><b>Registrations for this yatra are closed.</b></p>`);
   }
+  paintCost();
   if (yatra.reg_upi_id) { $("upi").value = yatra.reg_upi_id; $("upiBox").classList.remove("hidden"); }
   $("form").classList.remove("hidden");
 }
@@ -141,6 +149,7 @@ function phoneDigits() {
 async function lookup(phone) {
   lookedUp = phone;
   clearAutofill();
+  setCoordinator(false);
   $("phoneHint").textContent = "Checking…";
   const { data, error } = await sb.rpc("register_lookup", { p_phone: phone, p_yatra: yatraId });
   if (phone !== phoneDigits()) return; // typed on meanwhile
@@ -149,20 +158,48 @@ async function lookup(phone) {
   $("regNotice").classList.toggle("hidden", !alreadyRegistered);
   $("rest").classList.toggle("hidden", alreadyRegistered);
   if (alreadyRegistered) { $("phoneHint").textContent = ""; return; }
-  autofilled = !!(data.name || data.dob || data.ws === "W" || data.ws === "S");
+  autofilled = !!(data.name || data.dob);
   if (data.name) $("name").value = data.name;
   if (data.dob) $("dob").value = data.dob;
-  if (data.ws === "W") $("cat").value = "Working";
-  else if (data.ws === "S") $("cat").value = "Student";
-  paintCost();
+  setCoordinator(!!data.coordinator);
   $("phoneHint").textContent = data.in_master || data.name ? "We found your details — please check them." : "New here? Please fill in your details.";
 }
 
+// Discount only applies when a discounted price is set and is lower than the cost
+const hasDiscount = () => yatra.reg_cost != null && yatra.reg_discount_cost != null && Number(yatra.reg_discount_cost) < Number(yatra.reg_cost);
+const finalCost = () => (isCoordinator && hasDiscount() ? Number(yatra.reg_discount_cost) : yatra.reg_cost);
+const priceRows = () => {
+  const off = Number(yatra.reg_cost) - Number(yatra.reg_discount_cost);
+  return `<div class="row"><span>Trip cost</span><span>${money(yatra.reg_cost)}</span></div>` +
+    `<div class="row"><span>Discount</span><span>− ${money(off)}</span></div>` +
+    `<div class="row big"><span>You pay</span><span>${money(yatra.reg_discount_cost)}</span></div>`;
+};
+
 function paintCost() {
-  const c = $("cat").value;
-  const v = c === "Working" ? yatra.reg_working_cost : c === "Student" ? yatra.reg_student_cost : null;
-  $("cost").classList.toggle("hidden", !c);
-  $("cost").textContent = !c ? "" : v == null ? "Trip cost: will be announced" : `Total trip cost: ${money(v)}`;
+  const box = $("cost");
+  if (yatra.reg_cost == null) return box.classList.add("hidden");
+  box.classList.remove("hidden");
+  box.innerHTML = isCoordinator && hasDiscount() ? priceRows() : `Total trip cost: ${money(yatra.reg_cost)}`;
+}
+
+let popTimer = null;
+function showPopup() {
+  const msg = (yatra.reg_discount_msg || "").trim();
+  if (!msg && !hasDiscount()) return;
+  const pop = $("pop");
+  pop.innerHTML = (msg ? `<div class="m"></div>` : "") + (hasDiscount() ? priceRows() : "");
+  if (msg) pop.querySelector(".m").textContent = msg;
+  pop.classList.remove("hidden");
+  clearTimeout(popTimer);
+  popTimer = setTimeout(() => pop.classList.add("hidden"), 6000);
+}
+$("pop").addEventListener("click", () => $("pop").classList.add("hidden"));
+
+function setCoordinator(v) {
+  const changed = v !== isCoordinator;
+  isCoordinator = v;
+  paintCost();
+  if (v && changed) showPopup();
 }
 
 $("phone").addEventListener("input", () => {
@@ -170,13 +207,13 @@ $("phone").addEventListener("input", () => {
   if (p.length < 10) {
     lookedUp = "";
     clearAutofill();
+    setCoordinator(false);
     alreadyRegistered = false;
     $("regNotice").classList.add("hidden");
     $("rest").classList.remove("hidden");
     $("phoneHint").textContent = "Your details are filled in automatically if we already have them.";
   } else if (p !== lookedUp) lookup(p);
 });
-$("cat").addEventListener("change", paintCost);
 $("copyUpi").onclick = async () => {
   try { await navigator.clipboard.writeText($("upi").value); } catch { $("upi").select(); document.execCommand("copy"); }
   $("copyUpi").textContent = "Copied ✓";
@@ -221,7 +258,6 @@ $("form").addEventListener("submit", async (e) => {
   const phone = phoneDigits();
   const name = $("name").value.trim();
   const dob = $("dob").value;
-  const cat = $("cat").value;
   const ptype = $("ptype").value;
   const photo = $("photo").files[0];
   const pay = $("pay").files[0];
@@ -229,7 +265,6 @@ $("form").addEventListener("submit", async (e) => {
   if (alreadyRegistered) return showErr("This number is already registered.");
   if (!name) return showErr("Please enter your name.");
   if (!dob) return showErr("Please enter your date of birth.");
-  if (!cat) return showErr("Please select Working or Student.");
   if (!photo) return showErr("Please attach your photo.");
   if (!ptype) return showErr("Please select Complete or Partial payment.");
   if (!pay) return showErr("Please attach your payment screenshot.");
@@ -241,9 +276,9 @@ $("form").addEventListener("submit", async (e) => {
   try {
     const photoPath = await upload("photos", photo); uploaded.push(photoPath);
     const payPath = await upload("payments", pay); uploaded.push(payPath);
-    const amount = cat === "Working" ? yatra.reg_working_cost : yatra.reg_student_cost;
+    const amount = finalCost();
     const { error } = await sb.from("yatra_registrations").insert({
-      yatra_id: yatraId, phone, name, dob, category: cat, amount: amount ?? null,
+      yatra_id: yatraId, phone, name, dob, is_coordinator: isCoordinator && hasDiscount(), amount: amount ?? null,
       payment_type: ptype, photo_path: photoPath, payment_path: payPath,
     });
     if (error) throw error;

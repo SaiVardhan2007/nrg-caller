@@ -75,7 +75,7 @@ function rowHtml(r, i) {
     <td>${escapeHtml(r.name)}${inMaster ? "" : ` <span class="cell-chip yatra-new-tag" title="Not in Master Contacts">🆕 New</span>`}</td>
     <td>${escapeHtml(formatPhone(r.phone))}</td>
     <td>${fmtDob(r.dob)}</td>
-    <td>${r.category}</td>
+    <td>${r.is_coordinator ? "Coordinator (discounted)" : "Regular"}</td>
     <td>${fmtMoney(r.amount)}</td>
     <td>${r.payment_type}</td>
     <td>${thumb(r.photo_path, "Photo")}</td>
@@ -107,7 +107,7 @@ async function addToDashboard(id) {
       const { error } = await supabase.from("contacts").insert({
         mob_no: r.phone,
         name: r.name,
-        ws: r.category === "Student" ? "S" : "W",
+        ws: "NA",
         dob: r.dob || null,
       });
       if (error) throw error;
@@ -144,13 +144,17 @@ async function deleteRegistration(id) {
 async function saveSettings() {
   const num = (id) => { const v = $(id).value.trim(); return v === "" ? null : Number(v); };
   const fields = {
-    reg_working_cost: num("yreg-working"),
-    reg_student_cost: num("yreg-student"),
+    reg_cost: num("yreg-cost"),
+    reg_discount_cost: num("yreg-discount"),
+    reg_discount_msg: $("yreg-msg").value.trim() || null,
     reg_upi_id: $("yreg-upi").value.trim() || null,
     reg_open: $("yreg-open").value === "open",
   };
-  if ((fields.reg_working_cost != null && !(fields.reg_working_cost >= 0)) || (fields.reg_student_cost != null && !(fields.reg_student_cost >= 0))) {
-    return showToast("Trip cost must be a number", "error");
+  if ((fields.reg_cost != null && !(fields.reg_cost >= 0)) || (fields.reg_discount_cost != null && !(fields.reg_discount_cost >= 0))) {
+    return showToast("Cost must be a number", "error");
+  }
+  if (fields.reg_discount_cost != null && (fields.reg_cost == null || fields.reg_discount_cost >= fields.reg_cost)) {
+    return showToast("Discounted price must be lower than the trip cost", "error");
   }
   const { error } = await supabase.from("yatras").update(fields).eq("id", yatra.id);
   if (error) return showToast(error.message, "error");
@@ -232,7 +236,7 @@ export async function renderRegisterPane(y, container) {
   pane = container;
   yatra = y;
   // settings may have changed since the yatra list was loaded
-  const { data: fresh, error: se } = await supabase.from("yatras").select("reg_working_cost,reg_student_cost,reg_upi_id,reg_open,reg_poster_path").eq("id", y.id).maybeSingle();
+  const { data: fresh, error: se } = await supabase.from("yatras").select("reg_cost,reg_discount_cost,reg_discount_msg,reg_upi_id,reg_open,reg_poster_path").eq("id", y.id).maybeSingle();
   if (se) {
     pane.innerHTML = `<p class="loading-row">Could not load. Has supabase/yatra-register.sql been run?</p>`;
     return;
@@ -262,10 +266,11 @@ export async function renderRegisterPane(y, container) {
         </div>
       </div>
       <div class="yreg-card">
-        <h4>Trip cost &amp; payment</h4>
+        <h4>Trip cost, coordinator discount &amp; payment</h4>
         <div class="yreg-settings">
-          <label class="field"><span>Trip cost — Working (₹)</span><input id="yreg-working" type="number" min="0" step="any" value="${yatra.reg_working_cost ?? ""}" /></label>
-          <label class="field"><span>Trip cost — Student (₹)</span><input id="yreg-student" type="number" min="0" step="any" value="${yatra.reg_student_cost ?? ""}" /></label>
+          <label class="field"><span>Trip cost (₹)</span><input id="yreg-cost" type="number" min="0" step="any" value="${yatra.reg_cost ?? ""}" /></label>
+          <label class="field"><span>Discounted price for coordinators (₹)</span><input id="yreg-discount" type="number" min="0" step="any" placeholder="Leave empty for no discount" value="${yatra.reg_discount_cost ?? ""}" /></label>
+          <label class="field yatra-field-wide" style="grid-column:1/-1"><span>Message shown to coordinators (pop-up)</span><textarea id="yreg-msg" rows="2" placeholder="e.g. Hare Krishna! As a coordinator you get a special price.">${escapeHtml(yatra.reg_discount_msg || "")}</textarea></label>
           <label class="field"><span>UPI ID for payment</span><input id="yreg-upi" type="text" placeholder="name@bank" value="${escapeHtml(yatra.reg_upi_id || "")}" /></label>
           <label class="field"><span>Registrations</span><select id="yreg-open"><option value="open"${yatra.reg_open !== false ? " selected" : ""}>Open</option><option value="closed"${yatra.reg_open === false ? " selected" : ""}>Closed</option></select></label>
           <button id="yreg-save-btn" type="button" class="btn btn-primary toolbar-btn">Save</button>
@@ -275,7 +280,7 @@ export async function renderRegisterPane(y, container) {
         <h4>Registrations <span id="yreg-count" class="muted-text"></span></h4>
         <div class="table-wrap">
           <table class="data-table" id="yreg-table">
-            <thead><tr><th>S.No</th><th>Name</th><th>Phone</th><th>DOB</th><th>Working / Student</th><th>Trip Cost</th><th>Payment</th><th>Photo</th><th>Screenshot</th><th>Registered</th><th>Action</th></tr></thead>
+            <thead><tr><th>S.No</th><th>Name</th><th>Phone</th><th>DOB</th><th>Type</th><th>Trip Cost</th><th>Payment</th><th>Photo</th><th>Screenshot</th><th>Registered</th><th>Action</th></tr></thead>
             <tbody id="yreg-tbody"><tr><td colspan="11" class="loading-row">Loading…</td></tr></tbody>
           </table>
         </div>

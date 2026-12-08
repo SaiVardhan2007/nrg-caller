@@ -1,4 +1,4 @@
-const CACHE_NAME = "fnrg-preaching-v340";
+const CACHE_NAME = "fnrg-preaching-v341";
 const SHELL_FILES = [
   "./",
   "./index.html",
