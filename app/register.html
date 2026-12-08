@@ -293,7 +293,10 @@ $("form").addEventListener("submit", async (e) => {
       payment_type: ptype, photo_path: photoPath, aadhar_path: aadharPath, payment_path: payPath,
     });
     if (error) throw error;
-    showMsg(`<div class="ok"><h2>🙏 Registered!</h2><p>Thank you, ${name.replace(/[<>&]/g, "")}. Your registration for <b>${yatra.name.replace(/[<>&]/g, "")}</b> has been received.</p></div>`);
+    $("cost").classList.add("hidden");
+    $("pop").classList.add("hidden");
+    clearTimeout(popTimer);
+    showMsg(`<div class="ok"><h2>🙏 Thank you!</h2><p>Your registration has been received.</p></div>`);
     window.scrollTo(0, 0);
   } catch (err) {
     if (uploaded.length) sb.storage.from(BUCKET).remove(uploaded).catch(() => {});
