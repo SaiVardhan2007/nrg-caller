@@ -110,7 +110,10 @@ const BUCKET = "yatra-registrations";
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
-const slug = (qs.get("c") || "").toLowerCase();       // short link: /r/<code>
+// short link /r/<code>: the browser keeps that path (Vercel rewrites it to this page
+// server-side), so read the code from the path; ?c= also works
+const pathCode = (location.pathname.match(/^\/r\/([^/]+)/) || [])[1] || "";
+const slug = (pathCode || qs.get("c") || "").toLowerCase();
 let yatraId = qs.get("y");                              // older long links: ?y=<id>
 
 let yatra = null;
