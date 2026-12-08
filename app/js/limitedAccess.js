@@ -46,6 +46,7 @@ export const RESTRICTABLE_PAGES = [
   { module: "FOLK Yatras", id: "yatras-disposables", label: "Disposables" },
   { module: "FOLK Yatras", id: "yatras-cooking", label: "Cooking / Serving Items" },
   { module: "FOLK Yatras", id: "yatras-feedback", label: "Feedback / Ideas" },
+  { module: "FOLK Yatras", id: "yatras-register", label: "Register Links" },
 ];
 
 const PAGE_BY_ID = new Map(RESTRICTABLE_PAGES.map((p) => [p.id, p]));

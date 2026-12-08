@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Yatra Registration</title>
+<style>
+  :root { --tulsi:#059669; --tulsi-dark:#065f46; --cream:#fdfbf5; --sand:#e9e2ce; --text:#221d13; --muted:#85806e; --danger:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--cream); color: var(--text); -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 0 0 40px; }
+  .poster { display:block; width:100%; height:auto; }
+  .head { background: linear-gradient(115deg,#065f46,#047857 55%,#0d9268); color:#fff; padding:18px 18px 16px; }
+  .head h1 { margin:0; font-size:22px; }
+  .head p { margin:4px 0 0; opacity:.85; font-size:14px; }
+  form, .msg { padding: 18px; }
+  label { display:block; font-weight:700; font-size:14px; color:var(--tulsi-dark); margin: 14px 0 6px; }
+  input[type=text], input[type=tel], input[type=date], select { width:100%; padding:12px; border:1.5px solid var(--sand); border-radius:10px; font:inherit; background:#fff; color:var(--text); }
+  input:focus, select:focus { outline:none; border-color: var(--tulsi); }
+  input[readonly] { background:#f3f1e8; }
+  .hint { font-size:13px; color:var(--muted); margin-top:6px; }
+  .cost { margin-top:10px; padding:12px; border-radius:10px; background:#ecfdf5; border:1.5px solid #a7f3d0; font-weight:800; color:var(--tulsi-dark); font-size:17px; }
+  .upi-row { display:flex; gap:8px; }
+  .upi-row input { flex:1; min-width:0; }
+  button { font:inherit; cursor:pointer; }
+  .btn { border:0; border-radius:10px; padding:12px 16px; font-weight:800; background:var(--tulsi); color:#fff; }
+  .btn.sec { background:#fff; color:var(--tulsi-dark); border:1.5px solid var(--tulsi); }
+  .btn:disabled { opacity:.6; cursor:default; }
+  .submit { width:100%; margin-top:22px; padding:15px; font-size:17px; }
+  .file { display:flex; align-items:center; gap:12px; }
+  .file img { width:64px; height:64px; object-fit:cover; border-radius:10px; border:1px solid var(--sand); }
+  .file input { display:none; }
+  .hidden { display:none !important; }
+  .err { color:var(--danger); font-weight:700; margin-top:14px; }
+  .ok { text-align:center; padding:30px 18px; }
+  .ok h2 { color:var(--tulsi-dark); margin:0 0 8px; }
+  .notice { margin-top:10px; padding:10px 12px; border-radius:10px; background:#fef3c7; border:1.5px solid #fcd34d; font-weight:700; font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <img id="poster" class="poster hidden" alt="" />
+  <div class="head"><h1 id="title">Registration</h1><p id="sub">Fill in your details to register.</p></div>
+  <div id="msg" class="msg hidden"></div>
+
+  <form id="form" class="hidden" autocomplete="off" novalidate>
+    <label for="phone">Phone number</label>
+    <input id="phone" type="tel" inputmode="numeric" maxlength="14" placeholder="10-digit mobile number" />
+    <div id="phoneHint" class="hint">Your details are filled in automatically if we already have them.</div>
+    <div id="regNotice" class="notice hidden">This number is already registered for this yatra.</div>
+
+    <div id="rest">
+      <label for="name">Name</label>
+      <input id="name" type="text" placeholder="Full name" />
+
+      <label for="dob">Date of birth</label>
+      <input id="dob" type="date" />
+
+      <label for="cat">Working / Student</label>
+      <select id="cat"><option value="">Select…</option><option value="Working">Working</option><option value="Student">Student</option></select>
+      <div id="cost" class="cost hidden"></div>
+
+      <label>Your photo</label>
+      <div class="file">
+        <img id="photoPrev" class="hidden" alt="" />
+        <button type="button" class="btn sec" id="photoBtn">Attach photo</button>
+        <input id="photo" type="file" accept="image/*" />
+      </div>
+
+      <label for="ptype">Payment</label>
+      <select id="ptype"><option value="">Select…</option><option value="Complete">Complete</option><option value="Partial">Partial</option></select>
+
+      <div id="upiBox" class="hidden">
+        <label for="upi">Pay to this UPI ID</label>
+        <div class="upi-row"><input id="upi" type="text" readonly /><button type="button" class="btn sec" id="copyUpi">Copy</button></div>
+      </div>
+
+      <label>Payment screenshot</label>
+      <div class="file">
+        <img id="payPrev" class="hidden" alt="" />
+        <button type="button" class="btn sec" id="payBtn">Attach screenshot</button>
+        <input id="pay" type="file" accept="image/*" />
+      </div>
+
+      <div id="err" class="err hidden"></div>
+      <button type="submit" class="btn submit" id="submit">Register</button>
+    </div>
+  </form>
+</div>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const SUPABASE_URL = "https://ppdtmtswbxckpzouavql.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBwZHRtdHN3Ynhja3B6b3VhdnFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQzMzkxNjksImV4cCI6MjA5OTkxNTE2OX0.c6Qlae6BQ0PzG9VWUmFflte3u3oJnLOo7onf3IWMxc0";
+const BUCKET = "yatra-registrations";
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+const $ = (id) => document.getElementById(id);
+const yatraId = new URLSearchParams(location.search).get("y");
+
+let yatra = null;
+let alreadyRegistered = false;
+let lookedUp = "";
+let autofilled = false; // name/dob/category came from a lookup — clear them if the number changes
+function clearAutofill() {
+  if (!autofilled) return;
+  $("name").value = ""; $("dob").value = ""; $("cat").value = "";
+  autofilled = false;
+  paintCost();
+}
+
+const money = (v) => "₹" + Number(v).toLocaleString("en-IN");
+const showMsg = (html) => { $("msg").innerHTML = html; $("msg").classList.remove("hidden"); $("form").classList.add("hidden"); };
+const showErr = (t) => { $("err").textContent = t; $("err").classList.toggle("hidden", !t); };
+
+async function init() {
+  if (!/^[0-9a-f-]{36}$/i.test(yatraId || "")) return showMsg(`<p class="err">This registration link is not valid.</p>`);
+  const { data, error } = await sb.from("yatras").select("id,name,reg_working_cost,reg_student_cost,reg_upi_id,reg_poster_path,reg_open").eq("id", yatraId).maybeSingle();
+  if (error || !data) return showMsg(`<p class="err">This registration link is not valid.</p>`);
+  yatra = data;
+  document.title = `${yatra.name} — Registration`;
+  $("title").textContent = yatra.name;
+  if (yatra.reg_poster_path) {
+    const p = $("poster");
+    p.src = sb.storage.from(BUCKET).getPublicUrl(yatra.reg_poster_path).data.publicUrl;
+    p.classList.remove("hidden");
+  }
+  if (yatra.reg_open === false) {
+    $("sub").textContent = "";
+    return showMsg(`<p><b>Registrations for this yatra are closed.</b></p>`);
+  }
+  if (yatra.reg_upi_id) { $("upi").value = yatra.reg_upi_id; $("upiBox").classList.remove("hidden"); }
+  $("form").classList.remove("hidden");
+}
+
+// Phone: digits only, last 10 (handles +91 / spaces pasted in)
+function phoneDigits() {
+  const d = $("phone").value.replace(/\D/g, "");
+  return d.length > 10 ? d.slice(-10) : d;
+}
+
+async function lookup(phone) {
+  lookedUp = phone;
+  clearAutofill();
+  $("phoneHint").textContent = "Checking…";
+  const { data, error } = await sb.rpc("register_lookup", { p_phone: phone, p_yatra: yatraId });
+  if (phone !== phoneDigits()) return; // typed on meanwhile
+  if (error || !data) { $("phoneHint").textContent = "Enter your details below."; return; }
+  alreadyRegistered = !!data.registered;
+  $("regNotice").classList.toggle("hidden", !alreadyRegistered);
+  $("rest").classList.toggle("hidden", alreadyRegistered);
+  if (alreadyRegistered) { $("phoneHint").textContent = ""; return; }
+  autofilled = !!(data.name || data.dob || data.ws === "W" || data.ws === "S");
+  if (data.name) $("name").value = data.name;
+  if (data.dob) $("dob").value = data.dob;
+  if (data.ws === "W") $("cat").value = "Working";
+  else if (data.ws === "S") $("cat").value = "Student";
+  paintCost();
+  $("phoneHint").textContent = data.in_master || data.name ? "We found your details — please check them." : "New here? Please fill in your details.";
+}
+
+function paintCost() {
+  const c = $("cat").value;
+  const v = c === "Working" ? yatra.reg_working_cost : c === "Student" ? yatra.reg_student_cost : null;
+  $("cost").classList.toggle("hidden", !c);
+  $("cost").textContent = !c ? "" : v == null ? "Trip cost: will be announced" : `Total trip cost: ${money(v)}`;
+}
+
+$("phone").addEventListener("input", () => {
+  const p = phoneDigits();
+  if (p.length < 10) {
+    lookedUp = "";
+    clearAutofill();
+    alreadyRegistered = false;
+    $("regNotice").classList.add("hidden");
+    $("rest").classList.remove("hidden");
+    $("phoneHint").textContent = "Your details are filled in automatically if we already have them.";
+  } else if (p !== lookedUp) lookup(p);
+});
+$("cat").addEventListener("change", paintCost);
+$("copyUpi").onclick = async () => {
+  try { await navigator.clipboard.writeText($("upi").value); } catch { $("upi").select(); document.execCommand("copy"); }
+  $("copyUpi").textContent = "Copied ✓";
+  setTimeout(() => ($("copyUpi").textContent = "Copy"), 1500);
+};
+
+function wireFile(btnId, inputId, prevId) {
+  $(btnId).onclick = () => $(inputId).click();
+  $(inputId).addEventListener("change", () => {
+    const f = $(inputId).files[0];
+    const prev = $(prevId);
+    if (!f) return prev.classList.add("hidden");
+    prev.src = URL.createObjectURL(f);
+    prev.classList.remove("hidden");
+    $(btnId).textContent = "Change";
+  });
+}
+wireFile("photoBtn", "photo", "photoPrev");
+wireFile("payBtn", "pay", "payPrev");
+
+async function compress(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("bad image"))), "image/jpeg", 0.8));
+}
+const rand = () => crypto.randomUUID().replace(/-/g, "");
+async function upload(folder, file) {
+  const blob = await compress(file);
+  const path = `${folder}/${yatraId}-${rand()}.jpg`;
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+  if (error) throw error;
+  return path;
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showErr("");
+  const phone = phoneDigits();
+  const name = $("name").value.trim();
+  const dob = $("dob").value;
+  const cat = $("cat").value;
+  const ptype = $("ptype").value;
+  const photo = $("photo").files[0];
+  const pay = $("pay").files[0];
+  if (phone.length !== 10) return showErr("Please enter a valid 10-digit phone number.");
+  if (alreadyRegistered) return showErr("This number is already registered.");
+  if (!name) return showErr("Please enter your name.");
+  if (!dob) return showErr("Please enter your date of birth.");
+  if (!cat) return showErr("Please select Working or Student.");
+  if (!photo) return showErr("Please attach your photo.");
+  if (!ptype) return showErr("Please select Complete or Partial payment.");
+  if (!pay) return showErr("Please attach your payment screenshot.");
+
+  const btn = $("submit");
+  btn.disabled = true;
+  btn.textContent = "Submitting…";
+  const uploaded = [];
+  try {
+    const photoPath = await upload("photos", photo); uploaded.push(photoPath);
+    const payPath = await upload("payments", pay); uploaded.push(payPath);
+    const amount = cat === "Working" ? yatra.reg_working_cost : yatra.reg_student_cost;
+    const { error } = await sb.from("yatra_registrations").insert({
+      yatra_id: yatraId, phone, name, dob, category: cat, amount: amount ?? null,
+      payment_type: ptype, photo_path: photoPath, payment_path: payPath,
+    });
+    if (error) throw error;
+    showMsg(`<div class="ok"><h2>🙏 Registered!</h2><p>Thank you, ${name.replace(/[<>&]/g, "")}. Your registration for <b>${yatra.name.replace(/[<>&]/g, "")}</b> has been received.</p></div>`);
+    window.scrollTo(0, 0);
+  } catch (err) {
+    if (uploaded.length) sb.storage.from(BUCKET).remove(uploaded).catch(() => {});
+    if (err && err.code === "23505") { alreadyRegistered = true; $("regNotice").classList.remove("hidden"); $("rest").classList.add("hidden"); }
+    else showErr("Could not submit — please check your internet and try again.");
+    btn.disabled = false;
+    btn.textContent = "Register";
+  }
+});
+
+init();
+</script>
+</body>
+</html>

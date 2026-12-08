@@ -4374,3 +4374,19 @@ tr.yatra-row-dragging { opacity: .55; background: rgba(0, 0, 0, .05); }
   opacity: 0.7;
 }
 .data-table th .th-clear-btn:hover { opacity: 1; background: #fff; border-color: var(--border, #ccc); }
+
+/* ============ FOLK YATRAS — Register Links ============ */
+.yreg-panel { display: grid; gap: 14px; }
+.yreg-card { border: 1.5px solid var(--sandstone); border-radius: var(--radius-sm); padding: 14px; background: var(--surface); }
+.yreg-card h4 { margin: 0 0 10px; color: var(--tulsi-dark); font-weight: 800; }
+.yreg-link-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.yreg-link-row input { flex: 1 1 260px; min-width: 0; padding: 9px 10px; border: 1.5px solid var(--sandstone); border-radius: var(--radius-sm); font: inherit; background: var(--cream); }
+.yreg-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 12px; align-items: end; }
+.yreg-settings .field { margin: 0; }
+.yreg-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--sandstone); cursor: pointer; display: block; }
+.yreg-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.yreg-added { color: var(--tulsi-dark); font-weight: 700; }
+.yreg-poster-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.yreg-poster-preview { max-width: 180px; max-height: 240px; border-radius: 8px; border: 1px solid var(--sandstone); cursor: pointer; }
+.yatra-reg-photo-box { max-width: 560px; text-align: center; }
+.yatra-reg-photo-box img { max-width: 100%; max-height: 70vh; border-radius: var(--radius-sm); }

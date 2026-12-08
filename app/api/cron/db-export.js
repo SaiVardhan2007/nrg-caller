@@ -55,6 +55,90 @@ async function fetchAllRows(table) {
   return rows;
 }
 
+// ---- Yatra registration media (photos + payment screenshots) ----
+// Registrations come in through the public register.html page and their
+// image files live in the Supabase Storage bucket below (the database only
+// holds the paths, so the .xlsx alone doesn't contain the pictures). Each
+// daily run emails every file that hasn't been backed up yet — the first run
+// sends everything uploaded so far, after that only the new ones — in
+// batches that stay under Gmail's 25 MB message limit, and stamps
+// media_backed_up_at on a registration only once its mail was accepted.
+const MEDIA_BUCKET = "yatra-registrations";
+const MEDIA_BATCH_BYTES = 14 * 1024 * 1024; // raw bytes; base64 inflates ~1.37x
+const MEDIA_MAX_BATCHES = 6;               // per run; the rest goes out tomorrow
+
+const sbHeaders = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` };
+const safe = (t) => String(t || "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "x";
+
+async function backupRegistrationMedia(transporter, today) {
+  const regRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/yatra_registrations?select=id,yatra_id,name,phone,photo_path,payment_path,created_at&media_backed_up_at=is.null&order=created_at.asc&limit=300`,
+    { headers: sbHeaders }
+  );
+  if (!regRes.ok) throw new Error(`registrations: ${regRes.status} ${await regRes.text()}`);
+  const regs = await regRes.json();
+  if (!regs.length) return { registrations: 0, files: 0, emails: 0 };
+
+  const yRes = await fetch(`${SUPABASE_URL}/rest/v1/yatras?select=id,name`, { headers: sbHeaders });
+  const yatraName = Object.fromEntries(((yRes.ok ? await yRes.json() : []) || []).map((y) => [y.id, y.name]));
+
+  const download = async (path) => {
+    const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${MEDIA_BUCKET}/${path}`, { headers: sbHeaders });
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  };
+
+  // group registrations into batches by size (a registration's files stay together)
+  const batches = [];
+  let cur = { regs: [], attachments: [], bytes: 0 };
+  for (const r of regs) {
+    const files = [];
+    try {
+      for (const [kind, path] of [["photo", r.photo_path], ["payment", r.payment_path]]) {
+        if (!path) continue;
+        const content = await download(path);
+        const ext = (path.match(/\.(\w+)$/) || [, "jpg"])[1];
+        files.push({ filename: `${safe(yatraName[r.yatra_id])}_${safe(r.name)}_${r.phone}_${kind}.${ext}`, content });
+      }
+    } catch (err) {
+      console.warn(`media for registration ${r.id} skipped:`, err.message);
+      continue; // stays un-stamped, retried tomorrow
+    }
+    const size = files.reduce((n, f) => n + f.content.length, 0);
+    if (cur.regs.length && cur.bytes + size > MEDIA_BATCH_BYTES) {
+      batches.push(cur);
+      if (batches.length >= MEDIA_MAX_BATCHES) { cur = null; break; }
+      cur = { regs: [], attachments: [], bytes: 0 };
+    }
+    cur.regs.push(r);
+    cur.attachments.push(...files);
+    cur.bytes += size;
+  }
+  if (cur && cur.regs.length) batches.push(cur);
+
+  let files = 0, sent = 0;
+  for (let i = 0; i < batches.length; i++) {
+    const b = batches[i];
+    await transporter.sendMail({
+      from: SMTP_USER,
+      to: DB_EXPORT_TO,
+      subject: `NRG Caller — Yatra registration photos & payment screenshots (${today}) ${i + 1}/${batches.length}`,
+      text:
+        `Automated daily media backup: the photos and payment screenshots of ${b.regs.length} yatra registration(s) ` +
+        `not backed up before. File names are Yatra_Name_Phone_photo/payment.`,
+      attachments: b.attachments,
+    });
+    await fetch(`${SUPABASE_URL}/rest/v1/yatra_registrations?id=in.(${b.regs.map((r) => r.id).join(",")})`, {
+      method: "PATCH",
+      headers: { ...sbHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ media_backed_up_at: new Date().toISOString() }),
+    });
+    files += b.attachments.length;
+    sent += b.regs.length;
+  }
+  return { registrations: sent, files, emails: batches.length };
+}
+
 module.exports = async (req, res) => {
   if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: "unauthorized" });
@@ -148,7 +232,17 @@ module.exports = async (req, res) => {
 
     if (!lastRunRes.ok) console.error("could not record last run:", lastRunRes.status, await lastRunRes.text());
 
-    return res.status(200).json({ ok: true, tables: tables.length, rows: rowCount });
+    // The database mail is already out and recorded; a media problem is reported
+    // but must not undo that (un-stamped registrations simply retry tomorrow).
+    let media;
+    try {
+      media = await backupRegistrationMedia(transporter, today);
+    } catch (err) {
+      console.error("media backup error:", err);
+      media = { error: String(err.message || err) };
+    }
+
+    return res.status(200).json({ ok: true, tables: tables.length, rows: rowCount, media });
   } catch (err) {
     console.error("cron db-export error:", err);
     return res.status(500).json({ error: String(err.message || err) });
@@ -156,3 +250,4 @@ module.exports = async (req, res) => {
 };
 
 module.exports.config = { maxDuration: 60 };
+module.exports.backupRegistrationMedia = backupRegistrationMedia; // exposed for testing

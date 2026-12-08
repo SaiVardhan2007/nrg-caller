@@ -1,5 +1,6 @@
 import { supabase } from "./supabaseClient.js";
 import { downloadSpec } from "./exportDoc.js";
+import { renderRegisterPane } from "./yatraRegister.js";
 import { showToast, escapeHtml, normalizePhoneInput, formatPhone, copyToClipboard, initColumnDragReorder, reapplyColumnOrder, initHorizontalScroll } from "./utils.js";
 
 /* ======================= FOLK YATRAS (admin only) =======================
@@ -534,15 +535,18 @@ async function switchTab(tab) {
   currentTab = tab;
   document.querySelectorAll("#yatra-tabs .admin-tab").forEach((t) => t.classList.toggle("active", t.dataset.ytab === tab));
   const isAtt = tab === "attendance";
+  const isReg = tab === "register";
   $("yatra-attendance-pane").classList.toggle("hidden", !isAtt);
-  $("yatra-table-pane").classList.toggle("hidden", isAtt);
-  $("yatra-sidebar").classList.toggle("hidden", isAtt);
-  $("yatra-table-controls").classList.toggle("hidden", isAtt);
+  $("yatra-register-pane").classList.toggle("hidden", !isReg);
+  $("yatra-table-pane").classList.toggle("hidden", isAtt || isReg);
+  $("yatra-sidebar").classList.toggle("hidden", isAtt || isReg);
+  $("yatra-table-controls").classList.toggle("hidden", isAtt || isReg);
   $("yatra-stats").classList.toggle("hidden", tab !== "dashboard");
   $("yatra-upload-btn").classList.toggle("hidden", tab !== "dashboard");
   $("yatra-served-filter").classList.toggle("hidden", tab !== "dashboard");
   $("yatra-served-filter").value = "all";
-  if (isAtt) renderAttendance();
+  if (isReg) await renderRegisterPane(currentYatra, $("yatra-register-pane"));
+  else if (isAtt) renderAttendance();
   else {
     $("yatra-search").value = "";
     await loadTable();

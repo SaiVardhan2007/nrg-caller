@@ -199,6 +199,7 @@ const YATRA_PAGE_TABS = {
   "yatras-disposables": "disposables",
   "yatras-cooking": "cooking",
   "yatras-feedback": "feedback",
+  "yatras-register": "register",
 };
 
 function showScreen(id, { forceRefresh = false } = {}) {
