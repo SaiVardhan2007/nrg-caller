@@ -253,22 +253,46 @@ wireFile("photoBtn", "photo", "photoPrev");
 wireFile("aadharBtn", "aadhar", "aadharPrev");
 wireFile("payBtn", "pay", "payPrev");
 
+async function decode(file) {
+  try { return await createImageBitmap(file); } catch {}
+  // Fallback for browsers/formats createImageBitmap rejects
+  return await new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("unreadable")); };
+    im.src = url;
+  });
+}
 async function compress(file) {
-  const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const bmp = await decode(file);
+  const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+  const scale = Math.min(1, 1400 / Math.max(w, h));
   const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * scale);
-  c.height = Math.round(bmp.height * scale);
+  c.width = Math.round(w * scale);
+  c.height = Math.round(h * scale);
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("bad image"))), "image/jpeg", 0.8));
 }
 const rand = () => crypto.randomUUID().replace(/-/g, "");
-async function upload(folder, file) {
-  const blob = await compress(file);
-  const path = `${folder}/${yatraId}-${rand()}.jpg`;
-  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
-  if (error) throw error;
-  return path;
+class ImgErr extends Error {}
+async function upload(folder, file, label) {
+  let blob;
+  try { blob = await compress(file); }
+  catch {
+    // Can't re-encode: send the original if it's an allowed type and not huge, else ask for another photo
+    if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 8e6) blob = file;
+    else throw new ImgErr(`Could not read your ${label} image. Please choose a JPG or PNG photo/screenshot (not HEIC/PDF) and try again.`);
+  }
+  const ct = blob.type || "image/jpeg";
+  const ext = ct === "image/png" ? "png" : ct === "image/webp" ? "webp" : "jpg";
+  const path = `${folder}/${yatraId}-${rand()}.${ext}`;
+  let error;
+  for (let i = 0; i < 3; i++) {  // retry flaky mobile connections
+    ({ error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: ct }));
+    if (!error) return path;
+    await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+  }
+  throw error;
 }
 
 $("form").addEventListener("submit", async (e) => {
@@ -295,9 +319,9 @@ $("form").addEventListener("submit", async (e) => {
   btn.textContent = "Submitting…";
   const uploaded = [];
   try {
-    const photoPath = await upload("photos", photo); uploaded.push(photoPath);
-    const aadharPath = await upload("aadhaar", aadhar); uploaded.push(aadharPath);
-    const payPath = await upload("payments", pay); uploaded.push(payPath);
+    const photoPath = await upload("photos", photo, "photo"); uploaded.push(photoPath);
+    const aadharPath = await upload("aadhaar", aadhar, "Aadhaar"); uploaded.push(aadharPath);
+    const payPath = await upload("payments", pay, "payment screenshot"); uploaded.push(payPath);
     const amount = finalCost();
     const { error } = await sb.from("yatra_registrations").insert({
       yatra_id: yatraId, phone, name, dob, is_coordinator: isCoordinator && hasDiscount(), amount: amount ?? null,
@@ -312,7 +336,8 @@ $("form").addEventListener("submit", async (e) => {
   } catch (err) {
     if (uploaded.length) sb.storage.from(BUCKET).remove(uploaded).catch(() => {});
     if (err && err.code === "23505") { alreadyRegistered = true; $("regNotice").classList.remove("hidden"); $("rest").classList.add("hidden"); }
-    else showErr("Could not submit — please check your internet and try again.");
+    else if (err instanceof ImgErr) showErr(err.message);
+    else { console.error(err); showErr("Could not submit (" + ((err && (err.message || err.error)) || "unknown error") + "). Please try again; if it keeps failing, send this message to the coordinator."); }
     btn.disabled = false;
     btn.textContent = "Register";
   }
