@@ -46,6 +46,14 @@ export function fmtMoney(n) {
   return "₹" + Math.round(n || 0).toLocaleString("en-IN");
 }
 
+// Tirtha Nidhi amounts are summed unrounded and shown to the paisa, so the
+// total is exactly linear in the Tapasya % (100% shows 10x of 10%) instead of
+// drifting by rupees from rounding every sale row to a whole number first.
+const r2 = (n) => Math.round((n || 0) * 100) / 100;
+function fmtTN(n) {
+  return "₹" + r2(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 // Raw price/quantity cells (no currency symbol) — same integer-only rule as
 // fmtMoney, but keeps the "—" placeholder for null/undefined.
 function fmtNum(n) {
@@ -3096,9 +3104,10 @@ function renderAnalyticsStats(bookStats, totalExpenses, stockStats) {
 }
 
 // Reports: same numbers as Analytics minus anything money-in-the-books
-// (no stock value, profit or expenses) — just stock, books sold and sales value.
+// (no profit or expenses) — just stock, stock value, books sold and sales value.
 function renderReportsStats(bookStats, stockStats) {
   document.getElementById("rp-stat-inward-qty").textContent = stockStats.totalStockQty;
+  document.getElementById("rp-stat-purchase-value").textContent = fmtMoney(stockStats.totalStockValue);
   document.getElementById("rp-stat-sold-qty").textContent = bookStats.reduce((s, r) => s + r.totalSoldQty, 0);
   document.getElementById("rp-stat-sales-value").textContent = fmtMoney(bookStats.reduce((s, r) => s + r.totalSalesValue, 0));
 }
@@ -3759,7 +3768,7 @@ let currentSavingsUser = null;
 // Shastra Dana is recorded as a book_outward_stock row (so it shows up in
 // Analytics profit like any other sale), but it's a straight donation the
 // distributor never keeps a cut of — so it owes 0% Tirtha Nidhi contribution
-// instead of the usual 65% of profit.
+// instead of the distributor's Tapasya % of profit.
 function isShastraDana(bookName) {
   return (bookName || "").trim().toLowerCase() === "shastra dana";
 }
@@ -3866,36 +3875,35 @@ async function renderSavingsPanel() {
   };
 
   // Tirtha Nidhi intentionally shows a different number than Dashboard/
-  // Analytics/Expenses: per book sale, 65% of the margin if it sold at a
-  // profit, or the full loss if it sold at a loss — ignoring expenses
+  // Analytics/Expenses: per book sale, the distributor's Tapasya % of the
+  // margin (gain or loss alike) — ignoring expenses
   // entirely. Expenses are billed later and would otherwise claw back a
   // figure the user already saw, which reads as demotivating even though
   // nothing was actually wrong. This display is for user motivation only —
   // admins still see the real expense-netted profit everywhere else.
-  // Rounded per row, same as the book-wise breakdown modal, so the two
-  // views always add up to the exact same total instead of drifting by a
-  // rupee or two from rounding the aggregate once at the end.
+  // Summed unrounded and shown to the paisa (fmtTN), same as the book-wise
+  // breakdown modal, so every view gives the exact same total.
   let netProfit = 0;
   (outwardData || []).forEach((r) => {
     const qty = r.quantity || 0;
     const revenue = (r.sold_price || 0) * qty;
     const cost = getUnitCost(r.name, r.language) * qty;
     const rate = tirthaNidhiRates.get(r.sold_by) ?? 0.65;
-    netProfit += Math.round(tirthaNidhiContribution(r.name, revenue - cost, rate));
+    netProfit += tirthaNidhiContribution(r.name, revenue - cost, rate);
   });
   const totalMyContribution = (contributionsData || []).reduce((sum, r) => sum + (r.amount || 0), 0);
 
   const netEl = document.getElementById("bs-total-net");
   if (netEl) {
-    netEl.textContent = fmtMoney(netProfit);
-    netEl.style.color = netProfit < 0 ? "#dc2626" : netProfit > 0 ? "#16a34a" : "var(--text-main, #111)";
+    netEl.textContent = fmtTN(netProfit);
+    netEl.style.color = r2(netProfit) < 0 ? "#dc2626" : netProfit > 0 ? "#16a34a" : "var(--text-main, #111)";
   }
 
   const redeemedTotal = isOrgWide
     ? [...redeemedByUser.values()].reduce((a, b) => a + b, 0)
     : (redeemedByUser.get(scopeUser) || 0);
   const remainingEl = document.getElementById("bs-total-remaining");
-  if (remainingEl) remainingEl.textContent = fmtMoney(netProfit - redeemedTotal);
+  if (remainingEl) remainingEl.textContent = fmtTN(netProfit - redeemedTotal);
 
   const myContributionEl = document.getElementById("bs-total-mycontribution");
   if (myContributionEl) myContributionEl.textContent = fmtMoney(totalMyContribution);
@@ -3907,16 +3915,15 @@ async function renderSavingsPanel() {
   if (myContributionCard) myContributionCard.title = isOrgWide ? "Tap to view all submissions" : "Tap to view submissions";
 
   const grandTotalEl = document.getElementById("bs-total-grand");
-  if (grandTotalEl) grandTotalEl.textContent = fmtMoney(totalMyContribution + netProfit);
+  if (grandTotalEl) grandTotalEl.textContent = fmtTN(totalMyContribution + netProfit);
 }
 
 /* ---- Tirtha Nidhi: book-wise breakdown behind the "Srila Prabhupada's
    Contribution" stat card ----
    Same scope as the stats bar (a specific distributor, or all combined for
    admin). Unlike that stat's headline number, this lists every book sale
-   so the real profit/loss and Prabhupada's 70% share is visible per book,
-   plus a real "Net Profit" figure that (unlike the headline stat) actually
-   deducts each distributor's share of expenses billed to them. */
+   so the real profit/loss and Prabhupada's share is visible per book. Expenses
+   are never deducted anywhere in Tirtha Nidhi. */
 let bsUserContributionModalWired = false;
 function wireBsUserContributionModal() {
   if (bsUserContributionModalWired) return;
@@ -3940,10 +3947,9 @@ async function openBsUserContributionModal(isAdmin, currentUser) {
   let outwardQuery = supabase.from("book_outward_stock").select("name, language, sold_price, quantity, sold_area, sold_by, created_at");
   if (!isOrgWide) outwardQuery = outwardQuery.eq("sold_by", scopeUser);
 
-  const [{ data: outwardData, error }, { data: inwardData }, { data: expensesData }, tirthaNidhiRates] = await Promise.all([
+  const [{ data: outwardData, error }, { data: inwardData }, tirthaNidhiRates] = await Promise.all([
     fetchAllPages(() => outwardQuery),
     fetchAllPages(() => supabase.from("book_inward_stock").select("name, language, purchase_price, quantity")),
-    supabase.from("book_expenses").select("cost, to_users"),
     fetchTirthaNidhiRates(),
   ]);
 
@@ -3971,25 +3977,19 @@ async function openBsUserContributionModal(isAdmin, currentUser) {
     const cost = getUnitCost(r.name, r.language) * qty;
     const actualProfit = revenue - cost;
     const rate = tirthaNidhiRates.get(r.sold_by) ?? 0.65;
-    const shown = Math.round(tirthaNidhiContribution(r.name, actualProfit, rate));
+    const shown = tirthaNidhiContribution(r.name, actualProfit, rate);
     return { name: r.name, language: r.language, soldAt: r.sold_area, actualProfit, shown };
   });
 
   const grossProfit = rows.reduce((s, r) => s + r.actualProfit, 0);
   const totalShown = rows.reduce((s, r) => s + r.shown, 0);
 
-  // Same per-user expense split as Analytics: an expense only counts against
-  // a specific distributor if they're one of its to_users, split evenly.
-  const totalExpenses = (expensesData || []).reduce((s, r) => {
-    if (isOrgWide) return s + (r.cost || 0);
-    const toUsers = r.to_users || [];
-    if (!toUsers.includes(scopeUser)) return s;
-    return s + (r.cost || 0) / (toUsers.length || 1);
-  }, 0);
-  const netProfit = grossProfit - totalExpenses;
+  // Expenses never touch Tirtha Nidhi: this is purely each sale's selling
+  // price minus the book's purchase price.
+  const netProfit = grossProfit;
 
   document.getElementById("bs-ucm-net-profit").textContent = fmtMoney(netProfit);
-  document.getElementById("bs-ucm-contribution").textContent = fmtMoney(totalShown);
+  document.getElementById("bs-ucm-contribution").textContent = fmtTN(totalShown);
 
   tbody.innerHTML = rows.length
     ? rows.map((r, idx) => `
@@ -3998,12 +3998,12 @@ async function openBsUserContributionModal(isAdmin, currentUser) {
           <td data-label="Book Name">${escapeHtml(r.name)}${r.language ? ` (${escapeHtml(r.language)})` : ""}</td>
           <td data-label="Sold At">${escapeHtml(r.soldAt || "—")}</td>
           <td data-label="Net Profit">${fmtMoney(r.actualProfit)}</td>
-          <td data-label="Prabhupada's Contribution">${fmtMoney(r.shown)}</td>
+          <td data-label="Prabhupada's Contribution">${fmtTN(r.shown)}</td>
         </tr>`).join("") +
       `<tr class="total-row">
         <td colspan="3">Total</td>
         <td data-label="Net Profit">${fmtMoney(grossProfit)}</td>
-        <td data-label="Prabhupada's Contribution">${fmtMoney(rows.reduce((s, r) => s + r.shown, 0))}</td>
+        <td data-label="Prabhupada's Contribution">${fmtTN(totalShown)}</td>
       </tr>`
     : `<tr><td colspan="5" class="loading-row">No book sales found.</td></tr>`;
 }
@@ -4072,7 +4072,7 @@ function wireBsGeneralDataModal() {
       const cost = getUnitCost(r.name, r.language) * qty;
       const prev = profitBySeller.get(r.sold_by) || 0;
       const rate = tirthaNidhiRates.get(r.sold_by) ?? 0.65;
-      profitBySeller.set(r.sold_by, prev + Math.round(tirthaNidhiContribution(r.name, revenue - cost, rate)));
+      profitBySeller.set(r.sold_by, prev + tirthaNidhiContribution(r.name, revenue - cost, rate));
     });
 
     const rows = (coordinators || [])
@@ -4081,7 +4081,7 @@ function wireBsGeneralDataModal() {
         const redeemed = redeemedByUser.get(u.user_name) || 0;
         return { name: u.user_name, netProfit, redeemed, remaining: netProfit - redeemed };
       })
-      .filter((r) => r.netProfit !== 0)
+      .filter((r) => Math.abs(r.netProfit) >= 0.005)
       .sort((a, b) => b.netProfit - a.netProfit);
     const grandTotal = rows.reduce((s, r) => s + r.netProfit, 0);
     const grandRedeemed = rows.reduce((s, r) => s + r.redeemed, 0);
@@ -4092,15 +4092,15 @@ function wireBsGeneralDataModal() {
           <tr>
             <td data-label="S.No">${idx + 1}</td>
             <td data-label="Name">${escapeHtml(r.name)}</td>
-            <td data-label="Prabhupada Contribution">${fmtMoney(r.netProfit)}</td>
-            <td data-label="Redeemed">${fmtMoney(r.redeemed)}</td>
-            <td data-label="Remaining">${fmtMoney(r.remaining)}</td>
+            <td data-label="Prabhupada Contribution">${fmtTN(r.netProfit)}</td>
+            <td data-label="Redeemed">${fmtTN(r.redeemed)}</td>
+            <td data-label="Remaining">${fmtTN(r.remaining)}</td>
           </tr>`).join("") +
         `<tr class="total-row">
           <td colspan="2">Total</td>
-          <td data-label="Prabhupada Contribution">${fmtMoney(grandTotal)}</td>
-          <td data-label="Redeemed">${fmtMoney(grandRedeemed)}</td>
-          <td data-label="Remaining">${fmtMoney(grandRemaining)}</td>
+          <td data-label="Prabhupada Contribution">${fmtTN(grandTotal)}</td>
+          <td data-label="Redeemed">${fmtTN(grandRedeemed)}</td>
+          <td data-label="Remaining">${fmtTN(grandRemaining)}</td>
         </tr>`
       : `<tr><td colspan="5" class="loading-row">No distributors found.</td></tr>`;
     reapplyColumnOrder("bs-general-data-table");
@@ -4178,7 +4178,7 @@ function wireBsTapasyaModal() {
       salesByUser.set(r.sold_by, arr);
     });
     const computeContribution = (userName, rate) =>
-      (salesByUser.get(userName) || []).reduce((s, r) => s + Math.round(tirthaNidhiContribution(r.name, r.profit, rate)), 0);
+      (salesByUser.get(userName) || []).reduce((s, r) => s + tirthaNidhiContribution(r.name, r.profit, rate), 0);
 
     const rows = (coordinators || [])
       .map((u) => {
@@ -4196,9 +4196,9 @@ function wireBsTapasyaModal() {
             <td data-label="Name">${escapeHtml(u.user_name)}</td>
             <td data-label="% to be allocated">
               <input type="number" min="0" max="100" step="1" class="tapasya-percent-input inline-edit"
-                value="${u.tirtha_nidhi_percent ?? 65}" />
+                value="${u.tirtha_nidhi_percent ?? 65}" data-saved="${u.tirtha_nidhi_percent ?? 65}" />
             </td>
-            <td data-label="Remaining" class="tapasya-remaining-cell">${fmtMoney(remaining)}</td>
+            <td data-label="Remaining" class="tapasya-remaining-cell">${fmtTN(remaining)}</td>
           </tr>`).join("")
       : `<tr><td colspan="4" class="loading-row">No distributors found.</td></tr>`;
 
@@ -4209,20 +4209,30 @@ function wireBsTapasyaModal() {
       input.addEventListener("input", (e) => {
         const row = e.target.closest("tr");
         const userName = row.dataset.user;
-        let val = e.target.value === "" ? 65 : parseFloat(e.target.value);
-        if (Number.isNaN(val)) val = 65;
+        // Empty/invalid while typing: keep showing the saved % instead of
+        // jumping to a default.
+        let val = e.target.value === "" ? NaN : parseFloat(e.target.value);
+        if (Number.isNaN(val)) val = parseFloat(e.target.dataset.saved);
         const rate = Math.min(100, Math.max(0, val)) / 100;
         const redeemed = redeemedByUser.get(userName) || 0;
         const remaining = computeContribution(userName, rate) - redeemed;
-        row.querySelector(".tapasya-remaining-cell").textContent = fmtMoney(remaining);
+        row.querySelector(".tapasya-remaining-cell").textContent = fmtTN(remaining);
       });
       input.addEventListener("change", async (e) => {
         const id = e.target.closest("tr").dataset.id;
-        let val = e.target.value === "" ? 65 : parseFloat(e.target.value);
-        if (Number.isNaN(val)) val = 65;
+        let val = e.target.value === "" ? NaN : parseFloat(e.target.value);
+        // Cleared/invalid: restore the saved % — never save a made-up default.
+        if (Number.isNaN(val)) { e.target.value = e.target.dataset.saved; e.target.dispatchEvent(new Event("input")); return; }
         val = Math.min(100, Math.max(0, val));
         e.target.value = val;
-        await supabase.from("users").update({ tirtha_nidhi_percent: val }).eq("id", id);
+        const { error: saveErr } = await supabase.from("users").update({ tirtha_nidhi_percent: val }).eq("id", id);
+        if (saveErr) {
+          showToast("Could not save Tapasya percent: " + saveErr.message, "error");
+          e.target.value = e.target.dataset.saved;
+          e.target.dispatchEvent(new Event("input"));
+          return;
+        }
+        e.target.dataset.saved = String(val);
         showToast("Tapasya percent updated", "success");
       });
     });
@@ -4261,13 +4271,13 @@ async function computeUserRedeemAvailability(userName, { includePending = true }
     const qty = r.quantity || 0;
     const revenue = (r.sold_price || 0) * qty;
     const cost = getUnitCost(r.name, r.language) * qty;
-    return sum + Math.round(tirthaNidhiContribution(r.name, revenue - cost, rate));
+    return sum + tirthaNidhiContribution(r.name, revenue - cost, rate);
   }, 0);
 
   const redeemedApproved = (redeemData || []).filter((r) => r.status === "approved").reduce((s, r) => s + (r.approved_amount || 0), 0);
   const redeemedPending = (redeemData || []).filter((r) => r.status === "pending").reduce((s, r) => s + (r.requested_amount || 0), 0);
 
-  return { available: contribution - redeemedApproved - (includePending ? redeemedPending : 0) };
+  return { available: r2(contribution) - redeemedApproved - (includePending ? redeemedPending : 0) };
 }
 
 /* ---- Tirtha Nidhi: withdrawals list behind the Remaining card (editable for Admin) ---- */
@@ -4312,7 +4322,7 @@ function wireWithdrawalsModal(currentUser, onChanged) {
       btn.addEventListener("click", async () => {
         const id = btn.closest("tr").dataset.id;
         const rec = withdrawalsCache.find((x) => x.id === id);
-        if (!confirm(`Delete this withdrawal of ${fmtMoney(rec?.approved_amount || 0)} for ${rec?.user_name || ""}? The amount will be added back to Remaining.`)) return;
+        if (!confirm(`Delete this withdrawal of ${fmtTN(rec?.approved_amount || 0)} for ${rec?.user_name || ""}? The amount will be added back to Remaining.`)) return;
         const { error: err } = await supabase.from("tirtha_nidhi_redeem_requests").delete().eq("id", id);
         if (err) { showToast("Delete failed: " + err.message, "error"); return; }
         showToast("Withdrawal deleted", "success");
@@ -4357,7 +4367,7 @@ function wireWithdrawModal(onSaved) {
     availEl.textContent = "…";
     if (!userSel.value) { availEl.textContent = "—"; return; }
     const { available } = await computeUserRedeemAvailability(userSel.value);
-    availEl.textContent = fmtMoney(available);
+    availEl.textContent = fmtTN(available);
   };
   userSel.addEventListener("change", refreshAvail);
   document.getElementById("bs-withdraw-cancel-btn").onclick = () => modal.classList.remove("active");
@@ -4383,7 +4393,7 @@ function wireWithdrawModal(onSaved) {
     inFlight = true;
     const { available } = await computeUserRedeemAvailability(userName);
     if (amount > available) {
-      showToast(`Only ${fmtMoney(Math.max(0, available))} remaining for ${userName}.`, "error");
+      showToast(`Only ${fmtTN(Math.max(0, available))} remaining for ${userName}.`, "error");
       inFlight = false;
       return;
     }
