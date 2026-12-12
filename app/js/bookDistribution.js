@@ -3095,16 +3095,27 @@ function renderAnalyticsStats(bookStats, totalExpenses, stockStats) {
   netCard.classList.toggle("stat-positive", netProfit >= 0);
 }
 
+// Reports: same numbers as Analytics minus anything money-in-the-books
+// (no stock value, profit or expenses) — just stock, books sold and sales value.
+function renderReportsStats(bookStats, stockStats) {
+  document.getElementById("rp-stat-inward-qty").textContent = stockStats.totalStockQty;
+  document.getElementById("rp-stat-sold-qty").textContent = bookStats.reduce((s, r) => s + r.totalSoldQty, 0);
+  document.getElementById("rp-stat-sales-value").textContent = fmtMoney(bookStats.reduce((s, r) => s + r.totalSalesValue, 0));
+}
+
 // Groups outward rows into per-user-per-day location segments — a revisit to
 // the same area merges its qty/value even if a different area was visited
 // in between (see computeDaySegments) — across the whole selected date range.
-let segmentRowsByKey = new Map();
+// Analytics ("ba") and Reports ("rp") share this renderer, each with its own
+// row lookup so a cached page never opens the other page's entries.
+const segmentRowsByPrefix = { ba: new Map(), rp: new Map() };
 
-function renderAnalyticsSegments(outward, showUserCol) {
-  const tbody = document.getElementById("ba-segments-body");
-  document.getElementById("ba-seg-user-col-header").classList.toggle("hidden", !showUserCol);
+function renderAnalyticsSegments(outward, showUserCol, p = "ba") {
+  const tbody = document.getElementById(`${p}-segments-body`);
+  document.getElementById(`${p}-seg-user-col-header`).classList.toggle("hidden", !showUserCol);
 
-  segmentRowsByKey = new Map();
+  const segmentRowsByKey = new Map();
+  segmentRowsByPrefix[p] = segmentRowsByKey;
   const displayRows = [];
   const byDay = new Map();
   outward.forEach((r) => {
@@ -3166,13 +3177,14 @@ async function fetchStockStats(selectedBooks) {
   };
 }
 
-async function runAnalytics() {
-  const from = document.getElementById("ba-from").value;
-  const to = document.getElementById("ba-to").value;
-  const userSel = document.getElementById("ba-filter-user-select").value;
-  const placeSel = document.getElementById("ba-filter-place-select").value;
-  const eventSel = document.getElementById("ba-filter-event-select").value;
-  const selectedBooks = getCheckedBookNames(document.getElementById("ba-book-filter-group"));
+async function runAnalytics(p = "ba") {
+  const isReports = p === "rp";
+  const from = document.getElementById(`${p}-from`).value;
+  const to = document.getElementById(`${p}-to`).value;
+  const userSel = document.getElementById(`${p}-filter-user-select`).value;
+  const placeSel = document.getElementById(`${p}-filter-place-select`).value;
+  const eventSel = document.getElementById(`${p}-filter-event-select`).value;
+  const selectedBooks = getCheckedBookNames(document.getElementById(`${p}-book-filter-group`));
   const fromISO = from ? new Date(`${from}T00:00:00`).toISOString() : null;
   const toISO = to ? new Date(`${to}T23:59:59.999`).toISOString() : null;
 
@@ -3184,11 +3196,12 @@ async function runAnalytics() {
   // purchase happened to fall inside the window.
   let inwardQuery = supabase.from("book_inward_stock").select("name,language,purchase_price,quantity,purchased_from,created_at");
   let outwardQuery = supabase.from("book_outward_stock").select("name,language,sold_price,quantity,sold_area,event,sold_by,created_at");
-  let expensesQuery = supabase.from("book_expenses").select("cost,expense_date,to_users");
+  // Reports shows plain numbers only, so it never loads expenses.
+  let expensesQuery = isReports ? Promise.resolve({ data: [] }) : supabase.from("book_expenses").select("cost,expense_date,to_users");
   if (fromISO) { outwardQuery = outwardQuery.gte("created_at", fromISO); }
   if (toISO) { outwardQuery = outwardQuery.lte("created_at", toISO); }
-  if (from) expensesQuery = expensesQuery.gte("expense_date", from);
-  if (to) expensesQuery = expensesQuery.lte("expense_date", to);
+  if (!isReports && from) expensesQuery = expensesQuery.gte("expense_date", from);
+  if (!isReports && to) expensesQuery = expensesQuery.lte("expense_date", to);
   if (userSel && userSel !== "__ALL__") outwardQuery = outwardQuery.eq("sold_by", userSel);
   if (placeSel && placeSel !== "__ALL__") outwardQuery = outwardQuery.eq("sold_area", placeSel);
   if (eventSel && eventSel !== "__ALL__") outwardQuery = outwardQuery.eq("event", eventSel);
@@ -3213,8 +3226,9 @@ async function runAnalytics() {
     return s + (r.cost || 0) / (toUsers.length || 1);
   }, 0);
   const bookStats = buildBookBuckets(inward || [], outward || []).map(computeBookStats);
-  renderAnalyticsStats(bookStats, totalExpenses, stockStats);
-  renderAnalyticsSegments(outward || [], !userSel || userSel === "__ALL__");
+  if (isReports) renderReportsStats(bookStats, stockStats);
+  else renderAnalyticsStats(bookStats, totalExpenses, stockStats);
+  renderAnalyticsSegments(outward || [], !userSel || userSel === "__ALL__", p);
 }
 
 // Book filter is the one exception among Analytics' filters: it's a
@@ -3226,8 +3240,8 @@ function getCheckedBookNames(group) {
   return Array.from(group.querySelectorAll('input[type="checkbox"]:checked')).map((cb) => cb.value);
 }
 
-function updateBookFilterBadge(group) {
-  const badge = document.getElementById("ba-book-filter-badge");
+function updateBookFilterBadge(group, p = "ba") {
+  const badge = document.getElementById(`${p}-book-filter-badge`);
   if (!badge) return;
   const count = getCheckedBookNames(group).length;
   badge.textContent = String(count);
@@ -3249,8 +3263,8 @@ function reorderBookFilterList(list) {
   labels.forEach((label) => list.appendChild(label));
 }
 
-function populateBookFilterGroup(container, bookNames) {
-  const list = document.getElementById("ba-book-filter-list") || container;
+function populateBookFilterGroup(container, bookNames, p = "ba") {
+  const list = document.getElementById(`${p}-book-filter-list`) || container;
   const previouslyChecked = new Set(getCheckedBookNames(list));
   list.innerHTML = bookNames.map((name) => `
     <label class="tag-check">
@@ -3259,19 +3273,19 @@ function populateBookFilterGroup(container, bookNames) {
   `).join("") || `<span class="muted-text">No books found.</span>`;
   list.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
     cb.addEventListener("change", () => {
-      updateBookFilterBadge(list);
+      updateBookFilterBadge(list, p);
       reorderBookFilterList(list);
     });
   });
   reorderBookFilterList(list);
 }
 
-function wireBookFilterDropdown() {
-  const dropdown = document.getElementById("ba-book-filter-dropdown");
-  const toggle = document.getElementById("ba-book-filter-toggle");
-  const panel = document.getElementById("ba-book-filter-group");
-  const list = document.getElementById("ba-book-filter-list");
-  const search = document.getElementById("ba-book-filter-search");
+function wireBookFilterDropdown(p = "ba") {
+  const dropdown = document.getElementById(`${p}-book-filter-dropdown`);
+  const toggle = document.getElementById(`${p}-book-filter-toggle`);
+  const panel = document.getElementById(`${p}-book-filter-group`);
+  const list = document.getElementById(`${p}-book-filter-list`);
+  const search = document.getElementById(`${p}-book-filter-search`);
   if (!dropdown || !toggle || !panel) return;
   toggle.onclick = (e) => {
     e.stopPropagation();
@@ -3294,14 +3308,15 @@ function wireBookFilterDropdown() {
   }
 }
 
-let analyticsWired = false;
+const analyticsWiredFor = new Set();
 
-async function wireAnalyticsFilters() {
-  if (analyticsWired) return;
-  analyticsWired = true;
+async function wireAnalyticsFilters(p = "ba") {
+  if (analyticsWiredFor.has(p)) return;
+  analyticsWiredFor.add(p);
+  const isReports = p === "rp";
 
-  const fromInput = document.getElementById("ba-from");
-  const toInput = document.getElementById("ba-to");
+  const fromInput = document.getElementById(`${p}-from`);
+  const toInput = document.getElementById(`${p}-to`);
   const today = analyticsDateInput(new Date());
   fromInput.value = today;
   toInput.value = today;
@@ -3313,24 +3328,24 @@ async function wireAnalyticsFilters() {
     fetchBookNames(),
   ]);
   const userNames = (users || []).map((u) => u.user_name);
-  populateFilterSelect(document.getElementById("ba-filter-user-select"), userNames);
-  populateFilterSelect(document.getElementById("ba-filter-place-select"), placeNames);
-  populateFilterSelect(document.getElementById("ba-filter-event-select"), eventNames);
-  populateBookFilterGroup(document.getElementById("ba-book-filter-group"), bookNames);
-  wireBookFilterDropdown();
+  populateFilterSelect(document.getElementById(`${p}-filter-user-select`), userNames);
+  populateFilterSelect(document.getElementById(`${p}-filter-place-select`), placeNames);
+  populateFilterSelect(document.getElementById(`${p}-filter-event-select`), eventNames);
+  populateBookFilterGroup(document.getElementById(`${p}-book-filter-group`), bookNames, p);
+  wireBookFilterDropdown(p);
 
-  document.getElementById("ba-run-btn").addEventListener("click", runAnalytics);
-  wireExportBtn("ba-export-btn", "ba-segments-table", "Book_Analytics", () => {
-    const u = document.getElementById("ba-filter-user-select").value;
+  document.getElementById(`${p}-run-btn`).addEventListener("click", () => runAnalytics(p));
+  wireExportBtn(`${p}-export-btn`, `${p}-segments-table`, isReports ? "Book_Reports" : "Book_Analytics", () => {
+    const u = document.getElementById(`${p}-filter-user-select`).value;
     return u && u !== "__ALL__" ? `User: ${u}` : "";
   });
-  initMobileFilterDrawer("book-analytics-section");
+  initMobileFilterDrawer(isReports ? "book-reports-section" : "book-analytics-section");
 
   // Mobile: tapping a row (not one of its detail buttons) expands it in
   // place to reveal Area/Start Time/End Time/Qty — same pattern as
   // Commander/Book Dashboard above. Rows have no stable id, but the toggle
   // only needs to flip a CSS class, not look anything up.
-  document.getElementById("ba-segments-body").addEventListener("click", (e) => {
+  document.getElementById(`${p}-segments-body`).addEventListener("click", (e) => {
     if (window.innerWidth > 640) return;
     if (e.target.closest("button")) return;
     const row = e.target.closest("tbody tr");
@@ -3416,13 +3431,17 @@ function wireBaGeneralDataModal() {
 
   fromInput.addEventListener("change", load);
   toInput.addEventListener("change", load);
-  document.getElementById("ba-general-data-btn").onclick = () => {
+  const openGeneralData = () => {
     const today = analyticsDateInput(new Date());
     if (!fromInput.value) fromInput.value = today;
     if (!toInput.value) toInput.value = today;
     modal.classList.add("active");
     load();
   };
+  document.getElementById("ba-general-data-btn").onclick = openGeneralData;
+  // Reports reuses the same General Data popup (it's sales-value only).
+  const reportsGdBtn = document.getElementById("rp-general-data-btn");
+  if (reportsGdBtn) reportsGdBtn.onclick = openGeneralData;
 }
 
 export async function initAnalytics() {
@@ -3430,6 +3449,14 @@ export async function initAnalytics() {
   await wireAnalyticsFilters();
   wireBaGeneralDataModal();
   await runAnalytics();
+}
+
+// Reports: Analytics' page minus profit/expense/stock-value figures.
+export async function initReports() {
+  wireDashboardDetailModal();
+  await wireAnalyticsFilters("rp");
+  wireBaGeneralDataModal();
+  await runAnalytics("rp");
 }
 
 /* ======================= EXPENSES (admin only) =======================
@@ -3737,15 +3764,15 @@ function isShastraDana(bookName) {
   return (bookName || "").trim().toLowerCase() === "shastra dana";
 }
 
-// A profitable sale owes its distributor's Tapasya % of the margin as Tirtha
-// Nidhi (65% unless overridden per-user in the Tapasya table). A sale at a
-// loss owes the full loss (not scaled down) so it still drags the total
-// down — expenses never factor in here, only in Analytics. Shastra Dana is
-// always excluded either way since it's a straight donation, not a sale.
+// Every sale owes its distributor's Tapasya % of its margin as Tirtha Nidhi
+// (65% unless overridden per-user in the Tapasya table). The rate scales gains
+// AND losses equally, so the total is always linear in the % (100% = exactly
+// 10x of 10%, 0% = 0). Expenses never factor in here, only in Analytics.
+// Shastra Dana is always excluded since it's a straight donation, not a sale.
 const TIRTHA_NIDHI_RATE = 0.65;
 function tirthaNidhiContribution(bookName, profit, rate = TIRTHA_NIDHI_RATE) {
   if (isShastraDana(bookName)) return 0;
-  return profit > 0 ? profit * rate : profit;
+  return (profit * rate) || 0; // "|| 0" avoids a stray "-0"
 }
 
 // Supabase caps a single select at 1000 rows, so org-wide sales/inward totals

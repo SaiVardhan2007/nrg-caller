@@ -515,19 +515,31 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
 }
 
 /* Book Distribution tables (and their per-page Analytics breakdowns) are
-   drag-reorderable like Master Contact, with every column given an explicit
-   width below — but unlike Master Contact, their column widths sum to less
+   drag-reorderable like Master Contact,
+with every column given an explicit
+   width below — but unlike Master Contact,
+their column widths sum to less
    than most containers. width:100% (inherited from .data-table above) forces
    the table to fill the container regardless: browsers redistribute the
    leftover space proportionally across columns even when every column has
-   an explicit width/max-width, because 'auto' table layout only guarantees
-   those as a floor, not a ceiling. That's what produced the huge blank gaps
+   an explicit width/max-width,
+because 'auto' table layout only guarantees
+   those as a floor,
+not a ceiling. That's what produced the huge blank gaps
    between columns. Sizing these tables to their own content instead (only
-   falling back to their natural width, and to horizontal scroll on a
-   viewport narrower than that, via the min-width floor) avoids it. */
-#book-dashboard-table, #book-inward-table, #book-outward-table, #book-places-table,
+   falling back to their natural width,
+and to horizontal scroll on a
+   viewport narrower than that,
+via the min-width floor) avoids it. */
+#book-dashboard-table,
+#book-inward-table,
+#book-outward-table,
+#book-places-table,
 #ba-segments-table,
-#my-inward-table, #my-outward-table, #commander-table {
+#rp-segments-table,
+#my-inward-table,
+#my-outward-table,
+#commander-table {
   width: auto;
 }
 @media (min-width: 641px) {
@@ -538,7 +550,8 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
   #my-outward-table { min-width: 1100px; }
   #commander-table { min-width: 1300px; }
   #book-places-table { min-width: 850px; }
-  #ba-segments-table { min-width: 780px; }
+  #ba-segments-table,
+#rp-segments-table { min-width: 780px; }
 }
 
 /* FNRG Sadhana has few, simple columns — shrinking it to content (like the
@@ -1111,13 +1124,39 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
    .data-table th:nth-child(N) rules (tuned for Master Contact's 13-column
    layout) can't leak an unrelated width onto whichever column happens to
    land at the same position. */
-#ba-segments-table th[data-label="User"], #ba-segments-table td[data-label="User"] { width: 140px !important; max-width: 140px !important; text-align: left !important; }
-#ba-segments-table th[data-label="Date"], #ba-segments-table td[data-label="Date"] { width: 110px !important; max-width: 110px !important; text-align: center; }
-#ba-segments-table th[data-label="Area"], #ba-segments-table td[data-label="Area"] { width: 160px !important; max-width: 160px !important; text-align: left !important; }
-#ba-segments-table th[data-label="Start Time"], #ba-segments-table td[data-label="Start Time"] { width: 110px !important; max-width: 110px !important; text-align: center; }
-#ba-segments-table th[data-label="End Time"], #ba-segments-table td[data-label="End Time"] { width: 110px !important; max-width: 110px !important; text-align: center; }
-#ba-segments-table th[data-label="Qty"], #ba-segments-table td[data-label="Qty"] { width: 90px !important; max-width: 90px !important; text-align: center; }
-#ba-segments-table th[data-label="Value"], #ba-segments-table td[data-label="Value"] { width: 110px !important; max-width: 110px !important; text-align: center; }
+#ba-segments-table th[data-label="User"],
+/* Book Analytics segments table: same reasoning as Master Contact/Book
+   Distribution above — every column gets an explicit width so the generic
+   .data-table th:nth-child(N) rules (tuned for Master Contact's 13-column
+   layout) can't leak an unrelated width onto whichever column happens to
+   land at the same position. */
+#rp-segments-table th[data-label="User"],
+#ba-segments-table td[data-label="User"],
+#rp-segments-table td[data-label="User"] { width: 140px !important; max-width: 140px !important; text-align: left !important; }
+#ba-segments-table th[data-label="Date"],
+#rp-segments-table th[data-label="Date"],
+#ba-segments-table td[data-label="Date"],
+#rp-segments-table td[data-label="Date"] { width: 110px !important; max-width: 110px !important; text-align: center; }
+#ba-segments-table th[data-label="Area"],
+#rp-segments-table th[data-label="Area"],
+#ba-segments-table td[data-label="Area"],
+#rp-segments-table td[data-label="Area"] { width: 160px !important; max-width: 160px !important; text-align: left !important; }
+#ba-segments-table th[data-label="Start Time"],
+#rp-segments-table th[data-label="Start Time"],
+#ba-segments-table td[data-label="Start Time"],
+#rp-segments-table td[data-label="Start Time"] { width: 110px !important; max-width: 110px !important; text-align: center; }
+#ba-segments-table th[data-label="End Time"],
+#rp-segments-table th[data-label="End Time"],
+#ba-segments-table td[data-label="End Time"],
+#rp-segments-table td[data-label="End Time"] { width: 110px !important; max-width: 110px !important; text-align: center; }
+#ba-segments-table th[data-label="Qty"],
+#rp-segments-table th[data-label="Qty"],
+#ba-segments-table td[data-label="Qty"],
+#rp-segments-table td[data-label="Qty"] { width: 90px !important; max-width: 90px !important; text-align: center; }
+#ba-segments-table th[data-label="Value"],
+#rp-segments-table th[data-label="Value"],
+#ba-segments-table td[data-label="Value"],
+#rp-segments-table td[data-label="Value"] { width: 110px !important; max-width: 110px !important; text-align: center; }
 
 
 /* Any table wired via initColumnDragReorder() gets these column-drag cues. */
@@ -2082,16 +2121,23 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
     display: none !important;
   }
 
-  /* ============ BOOK ANALYTICS SEGMENTS: single row, tap to expand ============
-     S.No/User/Date/Value are the scan-at-a-glance fields; Area, Start/End
-     Time and Qty (a second, more granular number alongside Value) reveal
-     on tap. Fully read-only table, same tap gesture as Commander/Dashboard. */
-  #ba-segments-table tbody tr {
+  /* ============ BOOK ANALYTICS SEGMENTS: single row,
+tap to expand ============
+     S.No/User/Date/Value are the scan-at-a-glance fields; Area,
+Start/End
+     Time and Qty (a second,
+more granular number alongside Value) reveal
+     on tap. Fully read-only table,
+same tap gesture as Commander/Dashboard. */
+  #ba-segments-table tbody tr,
+same tap gesture as Commander/Dashboard. */
+  #rp-segments-table tbody tr {
     position: relative;
     cursor: pointer;
     padding-right: 26px;
   }
-  #ba-segments-table tbody tr::after {
+  #ba-segments-table tbody tr::after,
+#rp-segments-table tbody tr::after {
     content: "▾";
     position: absolute;
     top: 12px;
@@ -2102,35 +2148,56 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -0.01em; }
     opacity: 0.55;
     transition: transform 0.15s ease;
   }
-  #ba-segments-table tbody tr.expanded::after { transform: rotate(180deg); }
+  #ba-segments-table tbody tr.expanded::after,
+#rp-segments-table tbody tr.expanded::after { transform: rotate(180deg); }
 
   #ba-segments-table td[data-label="Area"],
-  #ba-segments-table td[data-label="Start Time"],
-  #ba-segments-table td[data-label="End Time"],
-  #ba-segments-table td[data-label="Qty"] {
+#rp-segments-table td[data-label="Area"],
+#ba-segments-table td[data-label="Start Time"],
+#rp-segments-table td[data-label="Start Time"],
+#ba-segments-table td[data-label="End Time"],
+#rp-segments-table td[data-label="End Time"],
+#ba-segments-table td[data-label="Qty"],
+#rp-segments-table td[data-label="Qty"] {
     display: none !important;
   }
   #ba-segments-table tr.expanded td[data-label="Area"],
-  #ba-segments-table tr.expanded td[data-label="Start Time"],
-  #ba-segments-table tr.expanded td[data-label="End Time"],
-  #ba-segments-table tr.expanded td[data-label="Qty"] {
+#rp-segments-table tr.expanded td[data-label="Area"],
+#ba-segments-table tr.expanded td[data-label="Start Time"],
+#rp-segments-table tr.expanded td[data-label="Start Time"],
+#ba-segments-table tr.expanded td[data-label="End Time"],
+#rp-segments-table tr.expanded td[data-label="End Time"],
+#ba-segments-table tr.expanded td[data-label="Qty"],
+#rp-segments-table tr.expanded td[data-label="Qty"] {
     display: flex !important;
     width: 49% !important;
   }
 
-  #ba-segments-table td[data-label="S.No"] { order: 1; width: 12% !important; font-weight: 700; }
-  #ba-segments-table td[data-label="User"] { order: 2; width: 30% !important; }
-  #ba-segments-table td[data-label="Date"] { order: 3; width: 28% !important; }
-  #ba-segments-table td[data-label="Value"] { order: 4; width: 30% !important; }
-  #ba-segments-table td[data-label="Area"] { order: 5; }
-  #ba-segments-table td[data-label="Start Time"] { order: 6; }
-  #ba-segments-table td[data-label="End Time"] { order: 7; }
-  #ba-segments-table td[data-label="Qty"] { order: 8; }
+  #ba-segments-table td[data-label="S.No"],
+#rp-segments-table td[data-label="S.No"] { order: 1; width: 12% !important; font-weight: 700; }
+  #ba-segments-table td[data-label="User"],
+#rp-segments-table td[data-label="User"] { order: 2; width: 30% !important; }
+  #ba-segments-table td[data-label="Date"],
+#rp-segments-table td[data-label="Date"] { order: 3; width: 28% !important; }
+  #ba-segments-table td[data-label="Value"],
+#rp-segments-table td[data-label="Value"] { order: 4; width: 30% !important; }
+  #ba-segments-table td[data-label="Area"],
+#rp-segments-table td[data-label="Area"] { order: 5; }
+  #ba-segments-table td[data-label="Start Time"],
+#rp-segments-table td[data-label="Start Time"] { order: 6; }
+  #ba-segments-table td[data-label="End Time"],
+#rp-segments-table td[data-label="End Time"] { order: 7; }
+  #ba-segments-table td[data-label="Qty"],
+#rp-segments-table td[data-label="Qty"] { order: 8; }
 
   #ba-segments-table td[data-label="S.No"]::before,
-  #ba-segments-table td[data-label="User"]::before,
-  #ba-segments-table td[data-label="Date"]::before,
-  #ba-segments-table td[data-label="Value"]::before {
+#rp-segments-table td[data-label="S.No"]::before,
+#ba-segments-table td[data-label="User"]::before,
+#rp-segments-table td[data-label="User"]::before,
+#ba-segments-table td[data-label="Date"]::before,
+#rp-segments-table td[data-label="Date"]::before,
+#ba-segments-table td[data-label="Value"]::before,
+#rp-segments-table td[data-label="Value"]::before {
     display: none !important;
   }
 

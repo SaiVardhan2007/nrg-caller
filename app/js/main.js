@@ -109,6 +109,7 @@ const PAGE_TITLES = {
   "book-events-section": "FNRG Srila Prabhupada Book Distribution",
   "book-requests-section": "FNRG Srila Prabhupada Book Distribution",
   "book-analytics-section": "FNRG Srila Prabhupada Book Distribution",
+  "book-reports-section": "FNRG Srila Prabhupada Book Distribution",
   "book-expenses-section": "FNRG Srila Prabhupada Book Distribution",
   "admin-sadhana-section": "FNRG Sadhana",
   "sadhana-users-section": "FNRG Sadhana",
@@ -175,6 +176,7 @@ const CACHEABLE_SECTIONS = new Set([
   "book-events-section",
   "book-requests-section",
   "book-analytics-section",
+  "book-reports-section",
   "book-expenses-section",
 ]);
 const sectionLastLoaded = new Map();
@@ -238,6 +240,7 @@ function showScreen(id, { forceRefresh = false } = {}) {
     if (id === "book-inward-section") BookDistribution.initInwardTable(currentUser);
     if (id === "book-outward-section") BookDistribution.initOutwardTable();
     if (id === "book-analytics-section") BookDistribution.initAnalytics();
+    if (id === "book-reports-section") BookDistribution.initReports();
     if (id === "book-expenses-section") BookDistribution.initExpenses(currentUser);
     if (id === "book-stock-entry-section") BookDistribution.initStockEntry(currentUser);
     if (id === "book-requests-user-section") BookDistribution.initRequestPanel(currentUser);

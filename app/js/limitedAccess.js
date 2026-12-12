@@ -24,6 +24,7 @@ export const RESTRICTABLE_PAGES = [
   { module: "Book Distribution", id: "book-requests-section", label: "Book Requests" },
   { module: "Book Distribution", id: "book-savings-user-section", label: "Tīrtha Nidhi" },
   { module: "Book Distribution", id: "book-analytics-section", label: "Analytics" },
+  { module: "Book Distribution", id: "book-reports-section", label: "Reports" },
   { module: "Book Distribution", id: "book-expenses-section", label: "Expenses" },
   { module: "FNRG Sadhana", id: "admin-sadhana-section", label: "FNRG Sadhana" },
   { module: "FNRG Sadhana", id: "sadhana-users-section", label: "Users" },

@@ -85,6 +85,7 @@
     <button class="admin-tab" data-target="book-requests-section">Book Requests</button>
     <button class="admin-tab" data-target="book-savings-user-section">Tīrtha Nidhi</button>
     <button class="admin-tab" data-target="book-analytics-section">Analytics</button>
+    <button class="admin-tab" data-target="book-reports-section">Reports</button>
     <button class="admin-tab" data-target="book-expenses-section">Expenses</button>
   </nav>
 
@@ -1345,6 +1346,69 @@
                   <th data-label="Value">Value</th>
                 </tr></thead>
                 <tbody id="ba-segments-body"><tr><td colspan="9" class="loading-row">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== BOOK DISTRIBUTION: Reports (numbers only) ===== -->
+    <section id="book-reports-section" class="page hidden">
+      <div class="users-page-layout">
+        <div class="panel users-sidebar">
+          <div class="users-toolbar">
+            <div class="field inline">
+              <span>Date Range</span>
+              <div class="date-range-inputs">
+                <input id="rp-from" type="date" />
+                <span class="date-range-sep">–</span>
+                <input id="rp-to" type="date" />
+              </div>
+            </div>
+            <label class="field inline"><span>User</span><select id="rp-filter-user-select" class="inline-edit"></select></label>
+            <label class="field inline"><span>Place</span><select id="rp-filter-place-select" class="inline-edit"></select></label>
+            <label class="field inline"><span>Event</span><select id="rp-filter-event-select" class="inline-edit"></select></label>
+            <div class="filter-dropdown" id="rp-book-filter-dropdown">
+              <button type="button" class="filter-toggle-btn" id="rp-book-filter-toggle" aria-haspopup="true" aria-expanded="false">
+                <span class="filter-toggle-icon">📚</span>
+                <span>Book</span>
+                <span class="filter-toggle-badge hidden" id="rp-book-filter-badge">0</span>
+                <span class="filter-toggle-caret">▾</span>
+              </button>
+              <div class="filter-dropdown-panel ba-book-filter-panel" id="rp-book-filter-group">
+                <input type="text" id="rp-book-filter-search" class="filter-dropdown-search" placeholder="Search books…" autocomplete="off" />
+                <div class="tag-check-group ba-book-filter-list" id="rp-book-filter-list"></div>
+              </div>
+            </div>
+            <button id="rp-run-btn" class="btn btn-primary toolbar-btn">View</button>
+            <button id="rp-export-btn" class="btn btn-secondary toolbar-btn">⬇ Download</button>
+            <button id="rp-general-data-btn" class="btn btn-secondary toolbar-btn">📊 General Data</button>
+          </div>
+        </div>
+
+        <div class="users-content">
+          <div class="stats-bar">
+            <div class="stat"><span id="rp-stat-inward-qty" class="stat-num">0</span><span class="stat-label">Current Stock</span></div>
+            <div class="stat"><span id="rp-stat-sold-qty" class="stat-num">0</span><span class="stat-label">Books Sold</span></div>
+            <div class="stat"><span id="rp-stat-sales-value" class="stat-num">₹0</span><span class="stat-label">Sales Value</span></div>
+          </div>
+
+          <div class="panel">
+            <div class="table-wrap" id="rp-segments-table-wrap">
+              <table class="data-table" id="rp-segments-table">
+                <thead><tr>
+                  <th data-label="S.No">S.No</th>
+                  <th data-label="User" id="rp-seg-user-col-header">User</th>
+                  <th data-label="Date">Date</th>
+                  <th data-label="Area">Area</th>
+                  <th data-label="Event">Event</th>
+                  <th data-label="Start Time">Start Time</th>
+                  <th data-label="End Time">End Time</th>
+                  <th data-label="Qty">Qty</th>
+                  <th data-label="Value">Value</th>
+                </tr></thead>
+                <tbody id="rp-segments-body"><tr><td colspan="9" class="loading-row">Loading…</td></tr></tbody>
               </table>
             </div>
           </div>
