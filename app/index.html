@@ -1046,6 +1046,7 @@
               </select>
             </label>
             <button id="bo-export-btn" class="btn btn-secondary toolbar-btn">⬇ Download</button>
+            <button id="bo-activity-btn" class="btn btn-secondary toolbar-btn" title="Download a user's full activity (devices, page opens, entries) as a PDF">🕒 Activity</button>
             <button id="bo-reset-columns-btn" class="btn btn-secondary toolbar-btn" title="Restore the default column order">↺ Reset Columns</button>
           </div>
         </div>
@@ -4377,6 +4378,21 @@
     <div class="modal-actions">
       <button id="book-inward-user-cancel-btn" class="btn btn-secondary">Done</button>
       <button id="book-inward-user-save-btn" class="btn btn-primary">+ Add Book</button>
+    </div>
+  </div>
+</div>
+
+<div id="user-activity-modal" class="modal">
+  <div class="modal-box">
+    <h3>User Activity Report</h3>
+    <p class="field-hint">Downloads a PDF of everything on this profile: devices and logins, page opens, every entry saved (place, books, amount, device, network), realised marks, edits, deletes and a duplicate check.</p>
+    <label class="field"><span>User</span><select id="user-activity-user"><option value="">Select a user…</option></select></label>
+    <label class="field"><span>From</span><input type="date" id="user-activity-from" /></label>
+    <label class="field"><span>To</span><input type="date" id="user-activity-to" /></label>
+    <div id="user-activity-error" class="field-error hidden"></div>
+    <div class="modal-actions">
+      <button id="user-activity-cancel-btn" class="btn btn-secondary">Cancel</button>
+      <button id="user-activity-download-btn" class="btn btn-primary">⬇ Download PDF</button>
     </div>
   </div>
 </div>

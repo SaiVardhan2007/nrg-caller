@@ -1,5 +1,6 @@
 import { supabase } from "./supabaseClient.js";
 import { downloadSpec } from "./exportDoc.js";
+import { wireUserActivityReport } from "./userActivityReport.js";
 import { showToast, escapeHtml, debounce, initColumnDragReorder, reapplyColumnOrder, initHorizontalScroll, populateFilterSelect, getMultiSelected, setMultiSelected, refreshMultiSelect, downloadExcel, exportTableToExcel, initMobileFilterDrawer } from "./utils.js";
 
 // Wires a page's "⬇ Export Excel" button to dump its current (filtered/sorted) table as-is.
@@ -1220,6 +1221,7 @@ function wireOutwardFilters() {
   document.getElementById("bo-th-filter-price")?.addEventListener("input", debounce(applyOutwardFilters, 200));
   document.getElementById("bo-th-filter-qty")?.addEventListener("input", debounce(applyOutwardFilters, 200));
   wireExportBtn("bo-export-btn", "book-outward-table", "Outward_Stock");
+  wireUserActivityReport();
   initColumnDragReorder("book-outward-table", { storageKey: OUTWARD_COLUMNS_KEY, columns: DEFAULT_OUTWARD_COLUMNS, resetBtnId: "bo-reset-columns-btn" });
   initHorizontalScroll("book-outward-table-wrap");
   initMobileFilterDrawer("book-outward-section");

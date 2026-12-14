@@ -4493,3 +4493,18 @@ tr.yatra-row-dragging { opacity: .55; background: rgba(0, 0, 0, .05); }
 
 .ms-panel .ms-view { margin-top: 6px; width: 100%; padding: 8px 12px; border: none; border-radius: 8px; background: var(--tulsi-dark); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .ms-panel .ms-view:hover { filter: brightness(1.1); }
+
+/* The pill's label/caret are <span>s inside a <label class="field">, so the
+   generic ".field span" (dark green, 13px, bold, block) and ".users-toolbar
+   .field.inline span" (11px) rules were recolouring them. Keep the button's own
+   colour and font so the sidebar pills stay white like the other controls. */
+.field .ms-btn .ms-label,
+.field .ms-btn .ms-caret,
+.users-toolbar .field.inline .ms-btn .ms-label,
+.users-toolbar .field.inline .ms-btn .ms-caret {
+  display: inline; margin: 0; color: inherit; font-weight: inherit; white-space: nowrap;
+}
+.field .ms-btn .ms-label,
+.users-toolbar .field.inline .ms-btn .ms-label { font-size: inherit; }
+.field .ms-btn .ms-caret,
+.users-toolbar .field.inline .ms-btn .ms-caret { font-size: 10px; }
