@@ -274,11 +274,15 @@ export function populateFilterSelect(select, values, blankLabel = "—") {
 const multiState = new WeakMap();
 let openMulti = null;
 
+// Ticks only stage a selection; the page reloads once, when the panel is
+// closed (View button, outside click, Escape) and the selection changed.
 function closeOpenMulti() {
   if (!openMulti) return;
-  openMulti.panel.remove();
-  openMulti.btn.setAttribute("aria-expanded", "false");
+  const cur = openMulti;
   openMulti = null;
+  cur.panel.remove();
+  cur.btn.setAttribute("aria-expanded", "false");
+  if (cur.isDirty()) cur.select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function multiOptions(select) {
@@ -348,7 +352,8 @@ function toggleMultiPanel(select, st) {
   panel.innerHTML = `
     <input type="text" class="filter-dropdown-search ms-search" placeholder="Search…" autocomplete="off" />
     <div class="ms-actions"><button type="button" class="ms-link ms-all">Select all</button><button type="button" class="ms-link ms-clear">Clear</button></div>
-    <div class="ms-list"></div>`;
+    <div class="ms-list"></div>
+    <button type="button" class="ms-view">View</button>`;
   document.body.appendChild(panel);
   renderMultiPanel(select, st, panel);
   const r = st.btn.getBoundingClientRect();
@@ -357,13 +362,14 @@ function toggleMultiPanel(select, st) {
   const below = window.innerHeight - r.bottom;
   panel.style.top = (below > 240 || below > r.top ? r.bottom + 6 : Math.max(8, r.top - panel.offsetHeight - 6)) + "px";
   st.btn.setAttribute("aria-expanded", "true");
-  openMulti = { panel, btn: st.btn };
+  const startKey = [...st.set].sort().join("\u0001");
+  openMulti = { panel, btn: st.btn, select, isDirty: () => [...st.set].sort().join("\u0001") !== startKey };
 
   const apply = (values) => {
     st.set = new Set(values);
     syncMultiSelect(select, st);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
   };
+  panel.querySelector(".ms-view").addEventListener("click", () => closeOpenMulti());
   panel.addEventListener("click", (e) => e.stopPropagation());
   panel.querySelector(".ms-search").addEventListener("input", (e) => renderMultiPanel(select, st, panel, e.target.value));
   panel.querySelector(".ms-all").addEventListener("click", () => {
