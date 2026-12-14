@@ -1,6 +1,6 @@
 import { supabase } from "./supabaseClient.js";
 import { downloadSpec } from "./exportDoc.js";
-import { showToast, escapeHtml, debounce, initColumnDragReorder, reapplyColumnOrder, initHorizontalScroll, populateFilterSelect, downloadExcel, exportTableToExcel, initMobileFilterDrawer } from "./utils.js";
+import { showToast, escapeHtml, debounce, initColumnDragReorder, reapplyColumnOrder, initHorizontalScroll, populateFilterSelect, getMultiSelected, setMultiSelected, refreshMultiSelect, downloadExcel, exportTableToExcel, initMobileFilterDrawer } from "./utils.js";
 
 // Wires a page's "⬇ Export Excel" button to dump its current (filtered/sorted) table as-is.
 // subtitleFn(): optional line under the title (e.g. whose data a user-filtered table shows).
@@ -46,12 +46,11 @@ export function fmtMoney(n) {
   return "₹" + Math.round(n || 0).toLocaleString("en-IN");
 }
 
-// Tirtha Nidhi amounts are summed unrounded and shown to the paisa, so the
-// total is exactly linear in the Tapasya % (100% shows 10x of 10%) instead of
-// drifting by rupees from rounding every sale row to a whole number first.
+// Tirtha Nidhi: each distributor's total is summed unrounded (linear in the
+// Tapasya %), then rounded to whole rupees once; combined views add those.
 const r2 = (n) => Math.round((n || 0) * 100) / 100;
 function fmtTN(n) {
-  return "₹" + r2(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return "₹" + (Math.round(n || 0) || 0).toLocaleString("en-IN");
 }
 
 // Raw price/quantity cells (no currency symbol) — same integer-only rule as
@@ -111,16 +110,22 @@ function matchesSearch(row, term, fields) {
   return fields.some((f) => String(row[f] || "").toLowerCase().includes(term));
 }
 
-// "All" (default) applies no filter; picking a real value shows only rows
-// with that value; picking the blank option ("") shows only untagged rows.
+// Filters are multi-select: nothing ticked ("All") applies no filter; otherwise
+// a row passes when its value is any of the ticked ones, and the blank option
+// ("") matches untagged rows.
 function matchesSelectFilters(row, filters) {
   for (const [selectId, field] of filters) {
-    const val = document.getElementById(selectId)?.value ?? "__ALL__";
-    if (val === "__ALL__") continue;
-    const cellVal = row[field] || "";
-    if (val === "" ? cellVal !== "" : cellVal !== val) return false;
+    const vals = getMultiSelected(document.getElementById(selectId));
+    if (!vals) continue;
+    if (!vals.includes(row[field] || "")) return false;
   }
   return true;
+}
+
+// Realised filter (Pending / Realised, multi-select) against a row's boolean.
+function matchesRealisedFilter(selectId, realised) {
+  const vals = getMultiSelected(document.getElementById(selectId));
+  return !vals || vals.includes(realised ? "yes" : "no");
 }
 
 // for free-text columns with no fixed value set — only "All" vs "Blank Only".
@@ -153,9 +158,15 @@ function pairFilterControls(idA, idB, onChange) {
   const elA = document.getElementById(idA);
   const elB = document.getElementById(idB);
   if (!elA || !elB) return;
+  // Static multi-select filters (e.g. Realised) have no populate call, so turn them on here.
+  [elA, elB].forEach((el) => { if (el.dataset.multi) refreshMultiSelect(el); });
   const wire = (src, dst) => {
     if (src.tagName === "SELECT") {
-      src.addEventListener("change", () => { dst.value = src.value; onChange(); });
+      src.addEventListener("change", () => {
+        if (src.dataset.multi) setMultiSelected(dst, getMultiSelected(src));
+        else dst.value = src.value;
+        onChange();
+      });
     } else {
       src.addEventListener("input", debounce(() => { dst.value = src.value; onChange(); }, 200));
     }
@@ -1148,7 +1159,7 @@ function renderOutwardRows(rows, emptyMessage) {
   tbody.querySelectorAll(".outward-realised-input").forEach((input) => {
     input.addEventListener("change", async (e) => {
       await toggleOutwardRealised(e.target, outwardCache);
-      if ((document.getElementById("bo-filter-realised")?.value ?? "__ALL__") !== "__ALL__") applyOutwardFilters();
+      if (getMultiSelected(document.getElementById("bo-filter-realised"))) applyOutwardFilters();
     });
   });
   tbody.querySelectorAll("tr[data-id]").forEach((row) => {
@@ -1185,12 +1196,11 @@ async function toggleOutwardRealised(checkboxEl, cache) {
 function applyOutwardFilters() {
   const from = document.getElementById("bo-filter-from")?.value || "";
   const to = document.getElementById("bo-filter-to")?.value || "";
-  const realisedFilter = document.getElementById("bo-filter-realised")?.value ?? "__ALL__";
   let rows = outwardCache.filter((r) =>
     matchesSelectFilters(r, OUTWARD_SELECT_FILTERS) &&
     matchesNumberFilters(r, OUTWARD_NUMBER_FILTERS) &&
     matchesDateRange(r, from, to) &&
-    (realisedFilter === "__ALL__" || (realisedFilter === "yes" ? r.realised : !r.realised))
+    matchesRealisedFilter("bo-filter-realised", r.realised)
   );
   rows = sortRows(rows, document.getElementById("bo-sort")?.value, "created_at-desc");
   renderOutwardRows(rows, outwardCache.length ? "No records match your filters." : "No records yet.");
@@ -2597,6 +2607,7 @@ function wireDashboardFilters() {
   document.getElementById("bd-sort").addEventListener("change", applyDashboardFilters);
   pairFilterControls("bd-filter-language", "bd-th-filter-language", applyDashboardFilters);
   document.getElementById("bd-th-filter-current-stock")?.addEventListener("input", debounce(applyDashboardFilters, 200));
+  refreshMultiSelect(document.getElementById("bd-th-filter-selling-price"));
   document.getElementById("bd-th-filter-selling-price")?.addEventListener("change", applyDashboardFilters);
   document.getElementById("bd-th-filter-min-stock")?.addEventListener("input", debounce(applyDashboardFilters, 200));
   document.getElementById("bd-filter-low-stock-btn").addEventListener("click", (e) => {
@@ -2886,11 +2897,10 @@ async function cascadeBookRename(record, field, value) {
 
 // Selling Price header dropdown: All / only books with no selling price set / only books with one.
 function matchesSellingPriceFilter(s) {
-  const mode = document.getElementById("bd-th-filter-selling-price")?.value;
+  const modes = getMultiSelected(document.getElementById("bd-th-filter-selling-price"));
   const empty = s.standardSellingPrice === null || s.standardSellingPrice === undefined;
-  if (mode === "empty") return empty;
-  if (mode === "filled") return !empty;
-  return true;
+  if (!modes) return true;
+  return modes.includes(empty ? "empty" : "filled");
 }
 
 function applyDashboardFilters() {
@@ -3190,9 +3200,10 @@ async function runAnalytics(p = "ba") {
   const isReports = p === "rp";
   const from = document.getElementById(`${p}-from`).value;
   const to = document.getElementById(`${p}-to`).value;
-  const userSel = document.getElementById(`${p}-filter-user-select`).value;
-  const placeSel = document.getElementById(`${p}-filter-place-select`).value;
-  const eventSel = document.getElementById(`${p}-filter-event-select`).value;
+  // User / Place / Event are multi-select: null = All, else the ticked values.
+  const userSel = getMultiSelected(document.getElementById(`${p}-filter-user-select`));
+  const placeSel = getMultiSelected(document.getElementById(`${p}-filter-place-select`));
+  const eventSel = getMultiSelected(document.getElementById(`${p}-filter-event-select`));
   const selectedBooks = getCheckedBookNames(document.getElementById(`${p}-book-filter-group`));
   const fromISO = from ? new Date(`${from}T00:00:00`).toISOString() : null;
   const toISO = to ? new Date(`${to}T23:59:59.999`).toISOString() : null;
@@ -3211,33 +3222,35 @@ async function runAnalytics(p = "ba") {
   if (toISO) { outwardQuery = outwardQuery.lte("created_at", toISO); }
   if (!isReports && from) expensesQuery = expensesQuery.gte("expense_date", from);
   if (!isReports && to) expensesQuery = expensesQuery.lte("expense_date", to);
-  if (userSel && userSel !== "__ALL__") outwardQuery = outwardQuery.eq("sold_by", userSel);
-  if (placeSel && placeSel !== "__ALL__") outwardQuery = outwardQuery.eq("sold_area", placeSel);
-  if (eventSel && eventSel !== "__ALL__") outwardQuery = outwardQuery.eq("event", eventSel);
   if (selectedBooks.length) { inwardQuery = inwardQuery.in("name", selectedBooks); outwardQuery = outwardQuery.in("name", selectedBooks); }
 
-  const [{ data: inward, error: inErr }, { data: outward, error: outErr }, { data: expenses, error: expErr }, stockStats] = await Promise.all([
+  const [{ data: inward, error: inErr }, { data: outwardAll, error: outErr }, { data: expenses, error: expErr }, stockStats] = await Promise.all([
     fetchAllPages(() => inwardQuery), fetchAllPages(() => outwardQuery), expensesQuery, fetchStockStats(selectedBooks),
   ]);
   if (inErr || outErr || expErr) {
     showToast("Could not load analytics data.", "error");
     return;
   }
+  // Multi-value User/Place/Event filters are applied here (rows with a blank
+  // value match the "—" option).
+  const outward = (outwardAll || []).filter((r) =>
+    (!userSel || userSel.includes(r.sold_by || "")) &&
+    (!placeSel || placeSel.includes(r.sold_area || "")) &&
+    (!eventSel || eventSel.includes(r.event || "")));
 
-  // With a specific user selected, only that user's share of each expense
-  // (split across its to_users) counts against their net profit — an expense
-  // billed to other users shouldn't reduce this user's number.
-  const specificUser = userSel && userSel !== "__ALL__" ? userSel : null;
+  // With specific users selected, only those users' shares of each expense
+  // (split across its to_users) count against net profit — an expense billed
+  // to other users shouldn't reduce their number.
   const totalExpenses = (expenses || []).reduce((s, r) => {
-    if (!specificUser) return s + (r.cost || 0);
+    if (!userSel) return s + (r.cost || 0);
     const toUsers = r.to_users || [];
-    if (!toUsers.includes(specificUser)) return s;
-    return s + (r.cost || 0) / (toUsers.length || 1);
+    const shares = userSel.filter((u) => toUsers.includes(u)).length;
+    return s + ((r.cost || 0) / (toUsers.length || 1)) * shares;
   }, 0);
   const bookStats = buildBookBuckets(inward || [], outward || []).map(computeBookStats);
   if (isReports) renderReportsStats(bookStats, stockStats);
   else renderAnalyticsStats(bookStats, totalExpenses, stockStats);
-  renderAnalyticsSegments(outward || [], !userSel || userSel === "__ALL__", p);
+  renderAnalyticsSegments(outward, !userSel || userSel.length !== 1, p);
 }
 
 // Book filter is the one exception among Analytics' filters: it's a
@@ -3345,8 +3358,8 @@ async function wireAnalyticsFilters(p = "ba") {
 
   document.getElementById(`${p}-run-btn`).addEventListener("click", () => runAnalytics(p));
   wireExportBtn(`${p}-export-btn`, `${p}-segments-table`, isReports ? "Book_Reports" : "Book_Analytics", () => {
-    const u = document.getElementById(`${p}-filter-user-select`).value;
-    return u && u !== "__ALL__" ? `User: ${u}` : "";
+    const u = getMultiSelected(document.getElementById(`${p}-filter-user-select`));
+    return u ? `User: ${u.filter(Boolean).join(", ") || "—"}` : "";
   });
   initMobileFilterDrawer(isReports ? "book-reports-section" : "book-analytics-section");
 
@@ -3502,9 +3515,9 @@ function readCheckedValues(container) {
 }
 
 function matchesToFilter(row, selectId) {
-  const val = document.getElementById(selectId)?.value ?? "__ALL__";
-  if (val === "__ALL__") return true;
-  return (row.to_users || []).includes(val);
+  const vals = getMultiSelected(document.getElementById(selectId));
+  if (!vals) return true;
+  return (row.to_users || []).some((u) => vals.includes(u));
 }
 
 function renderExpensesRows(rows, emptyMessage) {
@@ -3721,9 +3734,8 @@ async function loadExpenses() {
   const userNames = await fetchAllUserNames();
   ["be-filter-to", "be-th-filter-to"].forEach((id) => {
     const toSelect = document.getElementById(id);
-    const currentTo = toSelect.value;
     toSelect.innerHTML = `<option value="__ALL__">All</option>` + userNames.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
-    toSelect.value = [...toSelect.options].some((o) => o.value === currentTo) ? currentTo : "__ALL__";
+    refreshMultiSelect(toSelect);
   });
   applyExpensesFilters();
   await updateExpensesSummaryStats();
@@ -3802,9 +3814,12 @@ async function fetchAllPages(build) {
 // Per-user override of the Tirtha Nidhi rate, set via the Tapasya table
 // (falls back to the default 65% for anyone left unset).
 async function fetchTirthaNidhiRates() {
-  const { data } = await supabase.from("users").select("user_name, tirtha_nidhi_percent");
+  // Only Coordinators (the distributors listed in Tapasya / General Data) get
+  // a rate; sales by anyone else (deleted users, admins) are left out of every
+  // Tirtha Nidhi total so all screens add up to the same figure.
+  const { data } = await supabase.from("users").select("user_name, tirtha_nidhi_percent, role");
   const rates = new Map();
-  (data || []).forEach((u) => {
+  (data || []).filter((u) => u.role === "Coordinator").forEach((u) => {
     const pct = u.tirtha_nidhi_percent;
     rates.set(u.user_name, (pct === null || pct === undefined ? 65 : pct) / 100);
   });
@@ -3881,22 +3896,25 @@ async function renderSavingsPanel() {
   // figure the user already saw, which reads as demotivating even though
   // nothing was actually wrong. This display is for user motivation only —
   // admins still see the real expense-netted profit everywhere else.
-  // Summed unrounded and shown to the paisa (fmtTN), same as the book-wise
-  // breakdown modal, so every view gives the exact same total.
-  let netProfit = 0;
+  // Each distributor's total is rounded to whole rupees, and combined views
+  // add those whole-rupee totals, so every table and card agrees exactly.
+  const perSeller = new Map();
   (outwardData || []).forEach((r) => {
     const qty = r.quantity || 0;
     const revenue = (r.sold_price || 0) * qty;
     const cost = getUnitCost(r.name, r.language) * qty;
-    const rate = tirthaNidhiRates.get(r.sold_by) ?? 0.65;
-    netProfit += tirthaNidhiContribution(r.name, revenue - cost, rate);
+    if (!tirthaNidhiRates.has(r.sold_by)) return;
+    const rate = tirthaNidhiRates.get(r.sold_by);
+    perSeller.set(r.sold_by, (perSeller.get(r.sold_by) || 0) + tirthaNidhiContribution(r.name, revenue - cost, rate));
   });
+  let netProfit = 0;
+  perSeller.forEach((v) => { netProfit += Math.round(v) || 0; });
   const totalMyContribution = (contributionsData || []).reduce((sum, r) => sum + (r.amount || 0), 0);
 
   const netEl = document.getElementById("bs-total-net");
   if (netEl) {
     netEl.textContent = fmtTN(netProfit);
-    netEl.style.color = r2(netProfit) < 0 ? "#dc2626" : netProfit > 0 ? "#16a34a" : "var(--text-main, #111)";
+    netEl.style.color = Math.round(netProfit) < 0 ? "#dc2626" : netProfit > 0 ? "#16a34a" : "var(--text-main, #111)";
   }
 
   const redeemedTotal = isOrgWide
@@ -3971,18 +3989,21 @@ async function openBsUserContributionModal(isAdmin, currentUser) {
     return (b && b.qty > 0) ? b.val / b.qty : 0;
   };
 
-  const rows = (outwardData || []).map((r) => {
+  const rows = (outwardData || []).filter((r) => tirthaNidhiRates.has(r.sold_by)).map((r) => {
     const qty = r.quantity || 0;
     const revenue = (r.sold_price || 0) * qty;
     const cost = getUnitCost(r.name, r.language) * qty;
     const actualProfit = revenue - cost;
-    const rate = tirthaNidhiRates.get(r.sold_by) ?? 0.65;
+    const rate = tirthaNidhiRates.get(r.sold_by);
     const shown = tirthaNidhiContribution(r.name, actualProfit, rate);
-    return { name: r.name, language: r.language, soldAt: r.sold_area, actualProfit, shown };
+    return { name: r.name, language: r.language, soldAt: r.sold_area, actualProfit, shown, by: r.sold_by };
   });
 
   const grossProfit = rows.reduce((s, r) => s + r.actualProfit, 0);
-  const totalShown = rows.reduce((s, r) => s + r.shown, 0);
+  const shownBySeller = new Map();
+  rows.forEach((r) => shownBySeller.set(r.by, (shownBySeller.get(r.by) || 0) + r.shown));
+  let totalShown = 0;
+  shownBySeller.forEach((v) => { totalShown += Math.round(v) || 0; });
 
   // Expenses never touch Tirtha Nidhi: this is purely each sale's selling
   // price minus the book's purchase price.
@@ -4070,14 +4091,15 @@ function wireBsGeneralDataModal() {
       const qty = r.quantity || 0;
       const revenue = (r.sold_price || 0) * qty;
       const cost = getUnitCost(r.name, r.language) * qty;
+      if (!tirthaNidhiRates.has(r.sold_by)) return;
       const prev = profitBySeller.get(r.sold_by) || 0;
-      const rate = tirthaNidhiRates.get(r.sold_by) ?? 0.65;
+      const rate = tirthaNidhiRates.get(r.sold_by);
       profitBySeller.set(r.sold_by, prev + tirthaNidhiContribution(r.name, revenue - cost, rate));
     });
 
     const rows = (coordinators || [])
       .map((u) => {
-        const netProfit = profitBySeller.get(u.user_name) || 0;
+        const netProfit = Math.round(profitBySeller.get(u.user_name) || 0) || 0;
         const redeemed = redeemedByUser.get(u.user_name) || 0;
         return { name: u.user_name, netProfit, redeemed, remaining: netProfit - redeemed };
       })
@@ -4178,7 +4200,7 @@ function wireBsTapasyaModal() {
       salesByUser.set(r.sold_by, arr);
     });
     const computeContribution = (userName, rate) =>
-      (salesByUser.get(userName) || []).reduce((s, r) => s + tirthaNidhiContribution(r.name, r.profit, rate), 0);
+      Math.round((salesByUser.get(userName) || []).reduce((s, r) => s + tirthaNidhiContribution(r.name, r.profit, rate), 0)) || 0;
 
     const rows = (coordinators || [])
       .map((u) => {
@@ -4234,6 +4256,7 @@ function wireBsTapasyaModal() {
         }
         e.target.dataset.saved = String(val);
         showToast("Tapasya percent updated", "success");
+        renderSavingsPanel(); // keep the main-page figures in step with the new %
       });
     });
   };
@@ -4267,12 +4290,12 @@ async function computeUserRedeemAvailability(userName, { includePending = true }
   };
 
   const rate = tirthaNidhiRates.get(userName) ?? 0.65;
-  const contribution = (outwardData || []).reduce((sum, r) => {
+  const contribution = Math.round((outwardData || []).reduce((sum, r) => {
     const qty = r.quantity || 0;
     const revenue = (r.sold_price || 0) * qty;
     const cost = getUnitCost(r.name, r.language) * qty;
     return sum + tirthaNidhiContribution(r.name, revenue - cost, rate);
-  }, 0);
+  }, 0)) || 0;
 
   const redeemedApproved = (redeemData || []).filter((r) => r.status === "approved").reduce((s, r) => s + (r.approved_amount || 0), 0);
   const redeemedPending = (redeemData || []).filter((r) => r.status === "pending").reduce((s, r) => s + (r.requested_amount || 0), 0);
@@ -4612,11 +4635,10 @@ function renderContributionsAdminRows(rows, emptyMessage) {
 }
 
 function applyContributionsAdminFilters() {
-  const realisedFilter = document.getElementById("bsc-filter-realised")?.value ?? "__ALL__";
   let rows = contributionsAdminCache.filter((r) =>
     matchesSelectFilters(r, CONTRIBUTIONS_ADMIN_SELECT_FILTERS) &&
     matchesNumberFilters(r, CONTRIBUTIONS_ADMIN_NUMBER_FILTERS) &&
-    (realisedFilter === "__ALL__" || (realisedFilter === "yes" ? r.realised : !r.realised))
+    matchesRealisedFilter("bsc-filter-realised", r.realised)
   );
   rows = sortRows(rows, document.getElementById("bsc-sort")?.value, "contribution_date-desc");
   renderContributionsAdminRows(rows, contributionsAdminCache.length ? "No contributions match your filters." : "No contributions submitted yet.");

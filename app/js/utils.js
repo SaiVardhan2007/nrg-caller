@@ -258,7 +258,168 @@ export function populateFilterSelect(select, values, blankLabel = "—") {
   const current = select.value;
   select.innerHTML = `<option value="__ALL__">All</option><option value="">${blankLabel}</option>` +
     values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+  if (select.dataset.multi) { refreshMultiSelect(select); return; }
   select.value = [...select.options].some((o) => o.value === current) ? current : "__ALL__";
+}
+
+/* ============ Multi-select filters ============
+   Any filter <select data-multi="1"> becomes a checkbox dropdown (search +
+   Select all / Clear). The native <select> stays in the DOM, hidden, so
+   existing change listeners and populateFilterSelect keep working; its value
+   is "__ALL__" (nothing ticked = no filter), the single ticked value, or
+   "__MULTI__". Always read the selection with getMultiSelected() — it returns
+   null for "no filter", otherwise the array of ticked values ("" = the
+   blank/"—" option). The panel is appended to <body> and positioned with
+   fixed coordinates so table-wrap's overflow never clips it. */
+const multiState = new WeakMap();
+let openMulti = null;
+
+function closeOpenMulti() {
+  if (!openMulti) return;
+  openMulti.panel.remove();
+  openMulti.btn.setAttribute("aria-expanded", "false");
+  openMulti = null;
+}
+
+function multiOptions(select) {
+  return [...select.options]
+    .filter((o) => o.value !== "__ALL__" && o.value !== "__MULTI__")
+    .map((o) => ({ value: o.value, label: o.textContent.trim() || "—" }));
+}
+
+function multiLabel(select, st) {
+  if (!st.set.size) return "All";
+  const opts = multiOptions(select);
+  if (st.set.size === 1) {
+    const only = [...st.set][0];
+    return opts.find((o) => o.value === only)?.label ?? only;
+  }
+  return `${st.set.size} selected`;
+}
+
+function syncMultiSelect(select, st) {
+  if (![...select.options].some((o) => o.value === "__MULTI__")) {
+    const opt = document.createElement("option");
+    opt.value = "__MULTI__"; opt.hidden = true;
+    select.appendChild(opt);
+  }
+  select.value = st.set.size === 0 ? "__ALL__" : st.set.size === 1 ? [...st.set][0] : "__MULTI__";
+  st.label.textContent = multiLabel(select, st);
+  st.btn.classList.toggle("ms-active", st.set.size > 0);
+}
+
+function ensureMultiSelect(select) {
+  let st = multiState.get(select);
+  if (st) return st;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  const kind = select.closest("th") ? "th-filter ms-th" : select.closest(".users-toolbar") ? "ms-pill" : "ms-field";
+  btn.className = `ms-btn ${kind}`;
+  btn.setAttribute("aria-haspopup", "true");
+  btn.setAttribute("aria-expanded", "false");
+  const label = document.createElement("span");
+  label.className = "ms-label";
+  const caret = document.createElement("span");
+  caret.className = "ms-caret";
+  caret.textContent = "▾";
+  btn.append(label, caret);
+  select.style.display = "none";
+  select.insertAdjacentElement("afterend", btn);
+  st = { set: new Set(), btn, label };
+  multiState.set(select, st);
+  btn.addEventListener("click", (e) => { e.stopPropagation(); toggleMultiPanel(select, st); });
+  return st;
+}
+
+function renderMultiPanel(select, st, panel, term = "") {
+  const list = panel.querySelector(".ms-list");
+  const t = term.trim().toLowerCase();
+  const opts = multiOptions(select).filter((o) => !t || o.label.toLowerCase().includes(t));
+  list.innerHTML = opts.length ? opts.map((o) => `
+    <label class="tag-check"><input type="checkbox" value="${escapeHtml(o.value)}" ${st.set.has(o.value) ? "checked" : ""} /> ${escapeHtml(o.label)}</label>
+  `).join("") : `<span class="muted-text">No options.</span>`;
+}
+
+function toggleMultiPanel(select, st) {
+  if (openMulti && openMulti.btn === st.btn) { closeOpenMulti(); return; }
+  closeOpenMulti();
+  const panel = document.createElement("div");
+  panel.className = "ms-panel";
+  panel.innerHTML = `
+    <input type="text" class="filter-dropdown-search ms-search" placeholder="Search…" autocomplete="off" />
+    <div class="ms-actions"><button type="button" class="ms-link ms-all">Select all</button><button type="button" class="ms-link ms-clear">Clear</button></div>
+    <div class="ms-list"></div>`;
+  document.body.appendChild(panel);
+  renderMultiPanel(select, st, panel);
+  const r = st.btn.getBoundingClientRect();
+  panel.style.minWidth = Math.max(180, r.width) + "px";
+  panel.style.left = Math.min(r.left, window.innerWidth - panel.offsetWidth - 8) + "px";
+  const below = window.innerHeight - r.bottom;
+  panel.style.top = (below > 240 || below > r.top ? r.bottom + 6 : Math.max(8, r.top - panel.offsetHeight - 6)) + "px";
+  st.btn.setAttribute("aria-expanded", "true");
+  openMulti = { panel, btn: st.btn };
+
+  const apply = (values) => {
+    st.set = new Set(values);
+    syncMultiSelect(select, st);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  panel.addEventListener("click", (e) => e.stopPropagation());
+  panel.querySelector(".ms-search").addEventListener("input", (e) => renderMultiPanel(select, st, panel, e.target.value));
+  panel.querySelector(".ms-all").addEventListener("click", () => {
+    const term = panel.querySelector(".ms-search").value.trim().toLowerCase();
+    apply(multiOptions(select).filter((o) => !term || o.label.toLowerCase().includes(term)).map((o) => o.value));
+    renderMultiPanel(select, st, panel, panel.querySelector(".ms-search").value);
+  });
+  panel.querySelector(".ms-clear").addEventListener("click", () => {
+    apply([]);
+    renderMultiPanel(select, st, panel, panel.querySelector(".ms-search").value);
+  });
+  panel.querySelector(".ms-list").addEventListener("change", (e) => {
+    const cb = e.target.closest("input[type=checkbox]");
+    if (!cb) return;
+    const next = new Set(st.set);
+    cb.checked ? next.add(cb.value) : next.delete(cb.value);
+    apply([...next]);
+  });
+  setTimeout(() => panel.querySelector(".ms-search")?.focus(), 0);
+}
+
+document.addEventListener("click", closeOpenMulti);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeOpenMulti(); });
+window.addEventListener("resize", closeOpenMulti);
+window.addEventListener("scroll", (e) => { if (openMulti && !openMulti.panel.contains(e.target)) closeOpenMulti(); }, true);
+
+// (Re)reads the select's options after they changed; keeps still-valid ticks.
+export function refreshMultiSelect(select) {
+  if (!select) return;
+  const st = ensureMultiSelect(select);
+  const valid = new Set(multiOptions(select).map((o) => o.value));
+  st.set = new Set([...st.set].filter((v) => valid.has(v)));
+  syncMultiSelect(select, st);
+}
+
+// Turns every <select data-multi> under root into a multi-select (static ones
+// like Realised have fixed options; dynamic ones are rebuilt by populateFilterSelect).
+export function initMultiSelects(root = document) {
+  root.querySelectorAll("select[data-multi]").forEach(refreshMultiSelect);
+}
+
+// null = no filter (All); otherwise the ticked values.
+export function getMultiSelected(select) {
+  if (!select) return null;
+  const st = multiState.get(select);
+  if (st) return st.set.size ? [...st.set] : null;
+  const v = select.value;
+  return v === "__ALL__" || v === undefined || v === null ? null : [v];
+}
+
+export function setMultiSelected(select, values) {
+  if (!select) return;
+  const st = multiState.get(select);
+  if (!st) { select.value = values && values.length ? values[0] : "__ALL__"; return; }
+  st.set = new Set(values || []);
+  syncMultiSelect(select, st);
 }
 
 /* ============ Excel import / export ============ */
