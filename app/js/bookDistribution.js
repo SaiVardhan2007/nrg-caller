@@ -3049,13 +3049,12 @@ function buildBookBuckets(inward, outward) {
 }
 
 // dayRows = one user's book_outward_stock rows, all within one local day.
-// Returns { segments, areaTotals }:
-//   segments   = timeline entries [{ area, startTime, endTime, rows }] for display
-//   areaTotals = Map(lowercased-area -> { area, qty, value, rows }) — the actual
-//                score per area for that day (revisits to the same area merge
-//                their score even if a different area was visited in between)
+// Returns { segments } = timeline entries [{ area, startTime, endTime, rows }].
+// Each segment is one stay at an area and keeps only its own rows, so a place
+// visited twice in a day (e.g. 4,000+ in the morning and 4,000+ in the evening)
+// shows as two separate rows with their own books and amount, not merged.
 function computeDaySegments(dayRows) {
-  if (!dayRows.length) return { segments: [], areaTotals: new Map() };
+  if (!dayRows.length) return { segments: [] };
 
   const sorted = [...dayRows].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const normArea = (r) => (r.sold_area || "").trim().toLowerCase();
@@ -3081,17 +3080,7 @@ function computeDaySegments(dayRows) {
     rows: g.rows,
   }));
 
-  const areaTotals = new Map();
-  for (const row of sorted) {
-    const key = normArea(row);
-    if (!areaTotals.has(key)) areaTotals.set(key, { area: row.sold_area || "—", qty: 0, value: 0, rows: [] });
-    const t = areaTotals.get(key);
-    t.qty += row.quantity || 0;
-    t.value += (row.sold_price || 0) * (row.quantity || 0);
-    t.rows.push(row);
-  }
-
-  return { segments, areaTotals };
+  return { segments };
 }
 
 function renderAnalyticsStats(bookStats, totalExpenses, stockStats) {
@@ -3125,8 +3114,8 @@ function renderReportsStats(bookStats, stockStats) {
 }
 
 // Groups outward rows into per-user-per-day location segments — a revisit to
-// the same area merges its qty/value even if a different area was visited
-// in between (see computeDaySegments) — across the whole selected date range.
+// the same area stays its own row with its own qty/value (see
+// computeDaySegments) — across the whole selected date range.
 // Analytics ("ba") and Reports ("rp") share this renderer, each with its own
 // row lookup so a cached page never opens the other page's entries.
 const segmentRowsByPrefix = { ba: new Map(), rp: new Map() };
@@ -3148,12 +3137,13 @@ function renderAnalyticsSegments(outward, showUserCol, p = "ba") {
   Array.from(byDay.keys()).sort().forEach((dayKey) => {
     const byUser = groupBy(byDay.get(dayKey), "sold_by");
     Array.from(byUser.keys()).sort().forEach((user) => {
-      const { segments, areaTotals } = computeDaySegments(byUser.get(user));
+      const { segments } = computeDaySegments(byUser.get(user));
       segments.forEach((seg, idx) => {
         const key = `${dayKey}||${user}||${idx}`;
-        const totals = areaTotals.get(seg.area.trim().toLowerCase());
-        segmentRowsByKey.set(key, totals.rows);
-        displayRows.push({ key, dayKey, user, area: seg.area, event: seg.event, startTime: seg.startTime, endTime: seg.endTime, qty: totals.qty, value: totals.value });
+        segmentRowsByKey.set(key, seg.rows);
+        const qty = seg.rows.reduce((t, r) => t + (r.quantity || 0), 0);
+        const value = seg.rows.reduce((t, r) => t + (r.sold_price || 0) * (r.quantity || 0), 0);
+        displayRows.push({ key, dayKey, user, area: seg.area, event: seg.event, startTime: seg.startTime, endTime: seg.endTime, qty, value });
       });
     });
   });
