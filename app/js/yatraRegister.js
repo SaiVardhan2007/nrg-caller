@@ -79,6 +79,7 @@ function rowHtml(r, i) {
     <td>${fmtDob(r.dob)}</td>
     <td>${r.is_coordinator ? "Coordinator (discounted)" : "Regular"}</td>
     <td>${fmtMoney(r.amount)}</td>
+    <td>${r.paid == null ? "—" : fmtMoney(r.paid)}</td>
     <td>${r.payment_type}</td>
     <td>${thumb(r.photo_path, "Photo")}</td>
     <td>${thumb(r.aadhar_path, "Aadhaar")}</td>
@@ -95,7 +96,7 @@ function renderRows() {
   $("yreg-count").textContent = `${rows.length} registration${rows.length === 1 ? "" : "s"} · ${pending} not yet in Dashboard`;
   body.innerHTML = rows.length
     ? rows.map(rowHtml).join("")
-    : `<tr><td colspan="12" class="loading-row">No registrations yet — share the link above.</td></tr>`;
+    : `<tr><td colspan="13" class="loading-row">No registrations yet — share the link above.</td></tr>`;
 }
 
 async function addToDashboard(id) {
@@ -283,8 +284,8 @@ export async function renderRegisterPane(y, container) {
         <h4>Registrations <span id="yreg-count" class="muted-text"></span></h4>
         <div class="table-wrap">
           <table class="data-table" id="yreg-table">
-            <thead><tr><th>S.No</th><th>Name</th><th>Phone</th><th>DOB</th><th>Type</th><th>Trip Cost</th><th>Payment</th><th>Photo</th><th>Aadhaar</th><th>Screenshot</th><th>Registered</th><th>Action</th></tr></thead>
-            <tbody id="yreg-tbody"><tr><td colspan="12" class="loading-row">Loading…</td></tr></tbody>
+            <thead><tr><th>S.No</th><th>Name</th><th>Phone</th><th>DOB</th><th>Type</th><th>Trip Cost</th><th>Paid</th><th>Payment</th><th>Photo</th><th>Aadhaar</th><th>Screenshot</th><th>Registered</th><th>Action</th></tr></thead>
+            <tbody id="yreg-tbody"><tr><td colspan="13" class="loading-row">Loading…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -295,6 +296,6 @@ export async function renderRegisterPane(y, container) {
     await loadRegistrations();
     renderRows();
   } catch (err) {
-    $("yreg-tbody").innerHTML = `<tr><td colspan="12" class="loading-row">Could not load registrations: ${escapeHtml(err.message || String(err))}</td></tr>`;
+    $("yreg-tbody").innerHTML = `<tr><td colspan="13" class="loading-row">Could not load registrations: ${escapeHtml(err.message || String(err))}</td></tr>`;
   }
 }

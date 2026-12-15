@@ -84,6 +84,9 @@
       <label for="ptype">Payment</label>
       <select id="ptype"><option value="">Select…</option><option value="Complete">Complete</option><option value="Partial">Partial</option></select>
 
+      <label for="paid">Amount paid (₹)</label>
+      <input id="paid" type="number" inputmode="decimal" min="1" step="any" placeholder="How much did you pay?" />
+
       <div id="upiBox" class="hidden">
         <label for="upi">Pay to this UPI ID</label>
         <div class="upi-row"><input id="upi" type="text" readonly /><button type="button" class="btn sec" id="copyUpi">Copy</button></div>
@@ -312,6 +315,8 @@ $("form").addEventListener("submit", async (e) => {
   if (!photo) return showErr("Please attach your photo.");
   if (!aadhar) return showErr("Please attach your Aadhaar photo.");
   if (!ptype) return showErr("Please select Complete or Partial payment.");
+  const paid = parseFloat($("paid").value);
+  if (!(paid > 0)) return showErr("Please enter how much you paid.");
   if (!pay) return showErr("Please attach your payment screenshot.");
 
   const btn = $("submit");
@@ -324,7 +329,7 @@ $("form").addEventListener("submit", async (e) => {
     const payPath = await upload("payments", pay, "payment screenshot"); uploaded.push(payPath);
     const amount = finalCost();
     const { error } = await sb.from("yatra_registrations").insert({
-      yatra_id: yatraId, phone, name, dob, is_coordinator: isCoordinator && hasDiscount(), amount: amount ?? null,
+      yatra_id: yatraId, phone, name, dob, is_coordinator: isCoordinator && hasDiscount(), amount: amount ?? null, paid,
       payment_type: ptype, photo_path: photoPath, aadhar_path: aadharPath, payment_path: payPath,
     });
     if (error) throw error;
