@@ -345,19 +345,28 @@ function renderMultiPanel(select, st, panel, term = "") {
 }
 
 function toggleMultiPanel(select, st) {
-  if (openMulti && openMulti.btn === st.btn) { closeOpenMulti(); return; }
-  closeOpenMulti();
+  // Staged sidebar (phones, e.g. Commander): the options open inline inside the
+  // drawer — nothing floats, so nothing can auto-close — and ticks are only
+  // recorded; the sidebar's own View button applies them.
+  const staged = window.innerWidth <= 640 && !!select.closest(".users-sidebar[data-staged-filters]");
+  if (staged && st.inline) { st.inline.remove(); st.inline = null; st.btn.setAttribute("aria-expanded", "false"); return; }
+  if (!staged) {
+    if (openMulti && openMulti.btn === st.btn) { closeOpenMulti(); return; }
+    closeOpenMulti();
+  }
   const panel = document.createElement("div");
-  panel.className = "ms-panel";
+  panel.className = "ms-panel" + (staged ? " ms-inline" : "");
   panel.innerHTML = `
     <input type="text" class="filter-dropdown-search ms-search" placeholder="Search…" autocomplete="off" />
     <div class="ms-actions"><button type="button" class="ms-link ms-all">Select all</button><button type="button" class="ms-link ms-clear">Clear</button></div>
     <div class="ms-list"></div>
-    <button type="button" class="ms-view">View</button>`;
-  document.body.appendChild(panel);
+    ${staged ? "" : `<button type="button" class="ms-view">View</button>`}`;
+  if (staged) st.btn.insertAdjacentElement("afterend", panel); else document.body.appendChild(panel);
   renderMultiPanel(select, st, panel);
   const r = st.btn.getBoundingClientRect();
-  if (window.innerWidth <= 640) {
+  if (staged) {
+    st.inline = panel;
+  } else if (window.innerWidth <= 640) {
     // Phones: a bottom sheet that stays put regardless of drawer scrolling.
     panel.classList.add("ms-sheet");
   } else {
@@ -368,13 +377,13 @@ function toggleMultiPanel(select, st) {
   }
   st.btn.setAttribute("aria-expanded", "true");
   const startKey = [...st.set].sort().join("\u0001");
-  openMulti = { panel, btn: st.btn, select, isDirty: () => [...st.set].sort().join("\u0001") !== startKey };
+  if (!staged) openMulti = { panel, btn: st.btn, select, isDirty: () => [...st.set].sort().join("\u0001") !== startKey };
 
   const apply = (values) => {
     st.set = new Set(values);
     syncMultiSelect(select, st);
   };
-  panel.querySelector(".ms-view").addEventListener("click", () => closeOpenMulti());
+  panel.querySelector(".ms-view")?.addEventListener("click", () => closeOpenMulti());
   panel.addEventListener("click", (e) => e.stopPropagation());
   panel.querySelector(".ms-search").addEventListener("input", (e) => renderMultiPanel(select, st, panel, e.target.value));
   panel.querySelector(".ms-all").addEventListener("click", () => {

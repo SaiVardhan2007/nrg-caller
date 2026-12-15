@@ -2403,12 +2403,13 @@ function wireCommanderRealisedToggle() {
 function wireCommanderFilters() {
   if (commanderFiltersWired) return;
   commanderFiltersWired = true;
+  document.querySelector("#commander-section .users-sidebar")?.setAttribute("data-staged-filters", "1");
   document.getElementById("cmd-view-btn")?.addEventListener("click", () => {
     closeOpenMulti(); // stages any open multi-select's ticks
     applyCommanderFilters();
     closeMobileFilterDrawers();
   });
-  document.getElementById("cmd-search").addEventListener("input", debounce(onCommanderFilterChange, 200));
+  document.getElementById("cmd-search").addEventListener("input", debounce(applyCommanderFilters, 200)); // search filters live
   document.getElementById("cmd-sort").addEventListener("change", onCommanderFilterChange);
   pairFilterControls("cmd-filter-by", "cmd-th-filter-by", onCommanderFilterChange);
   pairFilterControls("cmd-filter-language", "cmd-th-filter-language", onCommanderFilterChange);
