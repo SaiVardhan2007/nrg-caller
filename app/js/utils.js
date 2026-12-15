@@ -276,7 +276,7 @@ let openMulti = null;
 
 // Ticks only stage a selection; the page reloads once, when the panel is
 // closed (View button, outside click, Escape) and the selection changed.
-function closeOpenMulti() {
+export function closeOpenMulti() {
   if (!openMulti) return;
   const cur = openMulti;
   openMulti = null;
@@ -357,10 +357,15 @@ function toggleMultiPanel(select, st) {
   document.body.appendChild(panel);
   renderMultiPanel(select, st, panel);
   const r = st.btn.getBoundingClientRect();
-  panel.style.minWidth = Math.max(180, r.width) + "px";
-  panel.style.left = Math.min(r.left, window.innerWidth - panel.offsetWidth - 8) + "px";
-  const below = window.innerHeight - r.bottom;
-  panel.style.top = (below > 240 || below > r.top ? r.bottom + 6 : Math.max(8, r.top - panel.offsetHeight - 6)) + "px";
+  if (window.innerWidth <= 640) {
+    // Phones: a bottom sheet that stays put regardless of drawer scrolling.
+    panel.classList.add("ms-sheet");
+  } else {
+    panel.style.minWidth = Math.max(180, r.width) + "px";
+    panel.style.left = Math.min(r.left, window.innerWidth - panel.offsetWidth - 8) + "px";
+    const below = window.innerHeight - r.bottom;
+    panel.style.top = (below > 240 || below > r.top ? r.bottom + 6 : Math.max(8, r.top - panel.offsetHeight - 6)) + "px";
+  }
   st.btn.setAttribute("aria-expanded", "true");
   const startKey = [...st.set].sort().join("\u0001");
   openMulti = { panel, btn: st.btn, select, isDirty: () => [...st.set].sort().join("\u0001") !== startKey };
@@ -388,13 +393,19 @@ function toggleMultiPanel(select, st) {
     cb.checked ? next.add(cb.value) : next.delete(cb.value);
     apply([...next]);
   });
-  setTimeout(() => panel.querySelector(".ms-search")?.focus(), 0);
+  if (window.innerWidth > 640) setTimeout(() => panel.querySelector(".ms-search")?.focus(), 0);
 }
 
 document.addEventListener("click", closeOpenMulti);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeOpenMulti(); });
-window.addEventListener("resize", closeOpenMulti);
-window.addEventListener("scroll", (e) => { if (openMulti && !openMulti.panel.contains(e.target)) closeOpenMulti(); }, true);
+// Mobile: the on-screen keyboard fires resize/scroll — only a real width change closes it.
+let lastMultiWidth = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth === lastMultiWidth) return;
+  lastMultiWidth = window.innerWidth;
+  closeOpenMulti();
+});
+window.addEventListener("scroll", (e) => { if (openMulti && window.innerWidth > 640 && !openMulti.panel.contains(e.target)) closeOpenMulti(); }, true);
 
 // (Re)reads the select's options after they changed; keeps still-valid ticks.
 export function refreshMultiSelect(select) {
@@ -790,7 +801,7 @@ function getMobileDrawerBackdrop() {
   return backdrop;
 }
 
-function closeMobileFilterDrawers() {
+export function closeMobileFilterDrawers() {
   document.querySelectorAll(".users-sidebar.open, .mobile-filter-bar.open").forEach((el) => el.classList.remove("open"));
   getMobileDrawerBackdrop().classList.remove("open");
 }

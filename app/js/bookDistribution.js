@@ -1,7 +1,7 @@
 import { supabase } from "./supabaseClient.js";
 import { downloadSpec } from "./exportDoc.js";
 import { wireUserActivityReport } from "./userActivityReport.js";
-import { showToast, escapeHtml, debounce, initColumnDragReorder, reapplyColumnOrder, initHorizontalScroll, populateFilterSelect, getMultiSelected, setMultiSelected, refreshMultiSelect, downloadExcel, exportTableToExcel, initMobileFilterDrawer } from "./utils.js";
+import { showToast, escapeHtml, debounce, initColumnDragReorder, reapplyColumnOrder, initHorizontalScroll, populateFilterSelect, getMultiSelected, setMultiSelected, refreshMultiSelect, closeOpenMulti, closeMobileFilterDrawers, downloadExcel, exportTableToExcel, initMobileFilterDrawer } from "./utils.js";
 
 // Wires a page's "⬇ Export Excel" button to dump its current (filtered/sorted) table as-is.
 // subtitleFn(): optional line under the title (e.g. whose data a user-filtered table shows).
@@ -2379,6 +2379,13 @@ function applyCommanderFilters() {
 
 // Both toggles are allowed to be on (shows everything) but not both off —
 // unchecking the last one just re-checks it so there's always a valid state.
+// On phones the filters sit in a drawer: changes are only staged, and the
+// "View" button applies them and closes the drawer. Desktop applies live.
+function onCommanderFilterChange() {
+  if (window.innerWidth <= 640) return;
+  applyCommanderFilters();
+}
+
 function wireCommanderRealisedToggle() {
   const realisedCb = document.getElementById("cmd-toggle-realised");
   const unrealisedCb = document.getElementById("cmd-toggle-unrealised");
@@ -2388,7 +2395,7 @@ function wireCommanderRealisedToggle() {
         cb.checked = true;
         showToast("At least one of Realised / Unrealised must stay enabled.", "error");
       }
-      applyCommanderFilters();
+      onCommanderFilterChange();
     });
   });
 }
@@ -2396,16 +2403,21 @@ function wireCommanderRealisedToggle() {
 function wireCommanderFilters() {
   if (commanderFiltersWired) return;
   commanderFiltersWired = true;
-  document.getElementById("cmd-search").addEventListener("input", debounce(applyCommanderFilters, 200));
-  document.getElementById("cmd-sort").addEventListener("change", applyCommanderFilters);
-  pairFilterControls("cmd-filter-by", "cmd-th-filter-by", applyCommanderFilters);
-  pairFilterControls("cmd-filter-language", "cmd-th-filter-language", applyCommanderFilters);
-  pairFilterControls("cmd-filter-area", "cmd-th-filter-area", applyCommanderFilters);
-  pairFilterControls("cmd-filter-event", "cmd-th-filter-event", applyCommanderFilters);
-  pairFilterControls("cmd-filter-price", "cmd-th-filter-price", applyCommanderFilters);
-  pairFilterControls("cmd-filter-qty", "cmd-th-filter-qty", applyCommanderFilters);
-  document.getElementById("cmd-filter-from").addEventListener("change", applyCommanderFilters);
-  document.getElementById("cmd-filter-to").addEventListener("change", applyCommanderFilters);
+  document.getElementById("cmd-view-btn")?.addEventListener("click", () => {
+    closeOpenMulti(); // stages any open multi-select's ticks
+    applyCommanderFilters();
+    closeMobileFilterDrawers();
+  });
+  document.getElementById("cmd-search").addEventListener("input", debounce(onCommanderFilterChange, 200));
+  document.getElementById("cmd-sort").addEventListener("change", onCommanderFilterChange);
+  pairFilterControls("cmd-filter-by", "cmd-th-filter-by", onCommanderFilterChange);
+  pairFilterControls("cmd-filter-language", "cmd-th-filter-language", onCommanderFilterChange);
+  pairFilterControls("cmd-filter-area", "cmd-th-filter-area", onCommanderFilterChange);
+  pairFilterControls("cmd-filter-event", "cmd-th-filter-event", onCommanderFilterChange);
+  pairFilterControls("cmd-filter-price", "cmd-th-filter-price", onCommanderFilterChange);
+  pairFilterControls("cmd-filter-qty", "cmd-th-filter-qty", onCommanderFilterChange);
+  document.getElementById("cmd-filter-from").addEventListener("change", onCommanderFilterChange);
+  document.getElementById("cmd-filter-to").addEventListener("change", onCommanderFilterChange);
   wireCommanderRealisedToggle();
   initHorizontalScroll("commander-table-wrap");
   initMobileFilterDrawer("commander-section");
