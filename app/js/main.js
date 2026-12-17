@@ -108,6 +108,7 @@ const PAGE_TITLES = {
   "book-places-section": "FNRG Srila Prabhupada Book Distribution",
   "book-events-section": "FNRG Srila Prabhupada Book Distribution",
   "book-requests-section": "FNRG Srila Prabhupada Book Distribution",
+  "book-allotment-section": "FNRG Srila Prabhupada Book Distribution",
   "book-analytics-section": "FNRG Srila Prabhupada Book Distribution",
   "book-reports-section": "FNRG Srila Prabhupada Book Distribution",
   "book-expenses-section": "FNRG Srila Prabhupada Book Distribution",
@@ -237,6 +238,7 @@ function showScreen(id, { forceRefresh = false } = {}) {
     if (id === "book-places-section") BookDistribution.initPlaces(currentUser);
     if (id === "book-events-section") BookDistribution.initBookEvents(currentUser);
     if (id === "book-requests-section") BookDistribution.initBookRequests(currentUser);
+    if (id === "book-allotment-section") BookDistribution.initAllotment();
     if (id === "book-inward-section") BookDistribution.initInwardTable(currentUser);
     if (id === "book-outward-section") BookDistribution.initOutwardTable();
     if (id === "book-analytics-section") BookDistribution.initAnalytics();

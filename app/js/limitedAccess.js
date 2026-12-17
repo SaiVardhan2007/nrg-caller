@@ -22,6 +22,7 @@ export const RESTRICTABLE_PAGES = [
   { module: "Book Distribution", id: "book-places-section", label: "Distribution Places" },
   { module: "Book Distribution", id: "book-events-section", label: "Events" },
   { module: "Book Distribution", id: "book-requests-section", label: "Book Requests" },
+  { module: "Book Distribution", id: "book-allotment-section", label: "Allotment" },
   { module: "Book Distribution", id: "book-savings-user-section", label: "Tīrtha Nidhi" },
   { module: "Book Distribution", id: "book-analytics-section", label: "Analytics" },
   { module: "Book Distribution", id: "book-reports-section", label: "Reports" },
