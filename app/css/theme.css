@@ -4526,3 +4526,12 @@ tr.yatra-row-dragging { opacity: .55; background: rgba(0, 0, 0, .05); }
 #book-places-table th[data-label="Location"], #book-places-table td[data-label="Location"] {
   width: 180px !important; max-width: 180px !important;
 }
+
+/* Book Allocation only: pinned left columns (offsets set from JS) stay put
+   while the location columns scroll. Desktop/tablet only; phones use the
+   stacked layout. */
+@media (min-width: 641px) {
+  #book-allotment-table .al-pin { position: sticky; z-index: 6; background: var(--surface); }
+  #book-allotment-table thead th.al-pin { z-index: 12; background: var(--tulsi-dark); }
+  #book-allotment-table .al-pin-last { box-shadow: 2px 0 4px rgba(0,0,0,0.12); }
+}

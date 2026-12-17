@@ -2210,13 +2210,55 @@ function allotTotal(key) {
 
 function visibleAllotBooks() {
   const search = document.getElementById("al-search")?.value.trim().toLowerCase() || "";
-  return allotCache.books.filter((b) => !search || b.shortName.toLowerCase().includes(search) || (b.language || "").toLowerCase().includes(search));
+  const rows = allotCache.books.filter((b) => !search || b.shortName.toLowerCase().includes(search) || (b.language || "").toLowerCase().includes(search));
+  // Sort value is "<field>|<asc|desc>", field = name | stock | left | place:<location>
+  const [field, dir] = (document.getElementById("al-sort")?.value || "name|asc").split("|");
+  const sign = dir === "desc" ? -1 : 1;
+  const num = (b) => {
+    if (field === "stock") return allotCache.stock.get(b.key) || 0;
+    if (field === "left") return (allotCache.stock.get(b.key) || 0) - allotTotal(b.key);
+    return allotCache.qty.get(allotKey(b.key, field.slice(6))) || 0;
+  };
+  return rows.sort((a, b) => {
+    if (field === "name") return sign * (a.shortName.localeCompare(b.shortName) || a.language.localeCompare(b.language));
+    return sign * (num(a) - num(b)) || a.shortName.localeCompare(b.shortName);
+  });
+}
+
+function refreshAllotSortOptions() {
+  const sel = document.getElementById("al-sort");
+  const prev = sel.value;
+  const fields = [["name", "Book Name"], ["stock", "Current Stock"], ["left", "Left to Allocate"], ...allotCache.places.map((p) => [`place:${p}`, p])];
+  const label = (f, dir) => f === "name" ? (dir === "asc" ? "Book Name (A-Z)" : "Book Name (Z-A)") : `${fields.find((x) => x[0] === f)[1]} (${dir === "asc" ? "Low-High" : "High-Low"})`;
+  sel.innerHTML = fields.flatMap(([f]) => ["asc", "desc"].map((d) => `<option value="${escapeHtml(f)}|${d}">${escapeHtml(label(f, d))}</option>`)).join("");
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : "name|asc";
+}
+
+// Book Name / Current Stock / Left to Allocate stay pinned on the left while the
+// location columns scroll; each pinned column's offset is the width of those before it.
+function pinAllotColumns() {
+  const table = document.getElementById("book-allotment-table");
+  if (!table) return;
+  const pinned = ["Book Name", "Current Stock", "Left to Allocate"];
+  let left = 0;
+  pinned.forEach((label, i) => {
+    const th = table.querySelector(`thead th[data-label="${label}"]`);
+    if (!th) return;
+    const w = th.offsetWidth;
+    table.querySelectorAll(`[data-label="${label}"]`).forEach((c) => {
+      c.classList.add("al-pin");
+      c.style.left = left + "px";
+      if (i === pinned.length - 1) c.classList.add("al-pin-last");
+    });
+    left += w;
+  });
 }
 
 function renderAllotment() {
   const head = document.getElementById("book-allotment-head");
   const tbody = document.getElementById("book-allotment-body");
   const { places, stock } = allotCache;
+  refreshAllotSortOptions();
   head.innerHTML = `<tr>
     <th data-label="S.No">S.No</th>
     <th data-label="Book Name">Book Name</th>
@@ -2228,6 +2270,7 @@ function renderAllotment() {
   const colSpan = 4 + places.length;
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted-text">No books to show.</td></tr>`;
+    pinAllotColumns();
     return;
   }
   tbody.innerHTML = rows.map((b, i) => {
@@ -2241,6 +2284,7 @@ function renderAllotment() {
       ${places.map((p) => `<td data-label="${escapeHtml(p)}"><input class="inline-edit" type="number" min="0" step="1" data-place="${escapeHtml(p)}" value="${allotCache.qty.get(allotKey(b.key, p)) || ""}" /></td>`).join("")}
     </tr>`;
   }).join("");
+  pinAllotColumns();
 }
 
 function refreshAllotRow(tr) {
@@ -2257,6 +2301,8 @@ function wireAllotment() {
   allotWired = true;
   initHorizontalScroll("book-allotment-table-wrap");
   document.getElementById("al-search").addEventListener("input", debounce(renderAllotment, 200));
+  document.getElementById("al-sort").addEventListener("change", renderAllotment);
+  window.addEventListener("resize", debounce(pinAllotColumns, 150));
 
   const modal = document.getElementById("allotment-col-modal");
   const errorEl = document.getElementById("allotment-col-error");
