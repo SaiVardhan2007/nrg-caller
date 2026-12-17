@@ -2200,7 +2200,7 @@ export async function initBookRequests() {
 // (inward - outward) plus one editable column per distribution place holding how
 // many we have set aside for that place. Allotments never touch real stock or
 // create outward entries; they only lower the "Left to Allocate" figure shown here.
-let allotCache = { books: [], places: [], qty: new Map(), stock: new Map(), price: new Map() };
+let allotCache = { books: [], places: [], qty: new Map(), stock: new Map() };
 let allotWired = false;
 const allotKey = (key, place) => `${key}@@${place}`;
 
@@ -2216,19 +2216,16 @@ function visibleAllotBooks() {
 function renderAllotment() {
   const head = document.getElementById("book-allotment-head");
   const tbody = document.getElementById("book-allotment-body");
-  const { places, stock, price } = allotCache;
+  const { places, stock } = allotCache;
   head.innerHTML = `<tr>
     <th data-label="S.No">S.No</th>
     <th data-label="Book Name">Book Name</th>
-    <th data-label="Language">Language</th>
-    <th data-label="Std. Price">Std. Price</th>
     <th data-label="Current Stock">Current Stock</th>
-    <th data-label="Total Allocated">Total Allocated</th>
     <th data-label="Left to Allocate">Left to Allocate</th>
     ${places.map((p) => `<th data-label="${escapeHtml(p)}">${escapeHtml(p)} <button type="button" class="th-clear-btn" data-remove-place="${escapeHtml(p)}" title="Remove this column and its allocations" aria-label="Remove column ${escapeHtml(p)}">🗑</button></th>`).join("")}
   </tr>`;
   const rows = visibleAllotBooks();
-  const colSpan = 7 + places.length;
+  const colSpan = 4 + places.length;
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted-text">No books to show.</td></tr>`;
     return;
@@ -2239,10 +2236,7 @@ function renderAllotment() {
     return `<tr data-key="${escapeHtml(b.key)}">
       <td data-label="S.No">${i + 1}</td>
       <td data-label="Book Name">${escapeHtml(b.shortName)}</td>
-      <td data-label="Language">${escapeHtml(b.language || "—")}</td>
-      <td data-label="Std. Price">${fmtNum(price.get(b.key))}</td>
       <td data-label="Current Stock">${cur}</td>
-      <td data-label="Total Allocated" data-role="total">${allotTotal(b.key)}</td>
       <td data-label="Left to Allocate" data-role="left" style="font-weight:600;${left < 0 ? "color:#b91c1c;" : ""}">${left}</td>
       ${places.map((p) => `<td data-label="${escapeHtml(p)}"><input class="inline-edit" type="number" min="0" step="1" data-place="${escapeHtml(p)}" value="${allotCache.qty.get(allotKey(b.key, p)) || ""}" /></td>`).join("")}
     </tr>`;
@@ -2253,7 +2247,6 @@ function refreshAllotRow(tr) {
   const key = tr.dataset.key;
   const total = allotTotal(key);
   const left = (allotCache.stock.get(key) || 0) - total;
-  tr.querySelector('[data-role="total"]').textContent = total;
   const leftEl = tr.querySelector('[data-role="left"]');
   leftEl.textContent = left;
   leftEl.style.color = left < 0 ? "#b91c1c" : "";
@@ -2336,9 +2329,9 @@ function wireAllotment() {
 
   document.getElementById("al-export-btn").addEventListener("click", () => {
     const rows = visibleAllotBooks();
-    const { places, stock, price } = allotCache;
-    const headers = ["S.No", "Book Name", "Language", "Std. Price", "Current Stock", "Total Allocated", "Left to Allocate", ...places];
-    const pdfColumns = { "S.No": 40, "Book Name": "fill", "Language": 70 };
+    const { places, stock } = allotCache;
+    const headers = ["S.No", "Book Name", "Current Stock", "Left to Allocate", ...places];
+    const pdfColumns = { "S.No": 40, "Book Name": "fill" };
     downloadSpec({
       title: "Book Allocation",
       previewHeading: "Book Allocation",
@@ -2346,7 +2339,7 @@ function wireAllotment() {
       headers,
       rows: rows.map((b, i) => {
         const cur = stock.get(b.key) || 0;
-        return [i + 1, b.shortName, b.language || "", price.get(b.key) ?? "", cur, allotTotal(b.key), cur - allotTotal(b.key),
+        return [i + 1, b.shortName, cur, cur - allotTotal(b.key),
           ...places.map((p) => allotCache.qty.get(allotKey(b.key, p)) || "")];
       }),
       pdfColumns,
@@ -2358,12 +2351,11 @@ export async function initAllotment() {
   wireAllotment();
   const tbody = document.getElementById("book-allotment-body");
   tbody.innerHTML = `<tr><td class="loading-row">Loading…</td></tr>`;
-  const [catalog, stock, placesRes, allotRes, priceRes] = await Promise.all([
+  const [catalog, stock, placesRes, allotRes] = await Promise.all([
     fetchBookCatalog(),
     fetchCurrentStockByKey(),
     supabase.from("book_allotment_places").select("place_name").order("created_at", { ascending: true }),
     fetchAllPages(() => supabase.from("book_allotments").select("name,language,place_name,quantity")),
-    supabase.from("book_standard_prices").select("book_key,standard_selling_price"),
   ]);
   if (placesRes.error || allotRes.error) {
     tbody.innerHTML = `<tr><td class="loading-row">Could not load. Has supabase/book-allotment.sql been run?</td></tr>`;
@@ -2376,7 +2368,6 @@ export async function initAllotment() {
     places: (placesRes.data || []).map((p) => p.place_name),
     qty: new Map((allotRes.data || []).map((r) => [allotKey(bookKey(r.name, r.language), r.place_name), r.quantity || 0])),
     stock,
-    price: new Map((priceRes.data || []).map((r) => [r.book_key, r.standard_selling_price])),
   };
   renderAllotment();
 }
