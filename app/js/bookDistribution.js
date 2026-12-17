@@ -2211,13 +2211,12 @@ function allotTotal(key) {
 function visibleAllotBooks() {
   const search = document.getElementById("al-search")?.value.trim().toLowerCase() || "";
   const rows = allotCache.books.filter((b) => !search || b.shortName.toLowerCase().includes(search) || (b.language || "").toLowerCase().includes(search));
-  // Sort value is "<field>|<asc|desc>", field = name | stock | left | place:<location>
+  // Sort value is "<field>|<asc|desc>", field = name | stock | left
   const [field, dir] = (document.getElementById("al-sort")?.value || "name|asc").split("|");
   const sign = dir === "desc" ? -1 : 1;
   const num = (b) => {
     if (field === "stock") return allotCache.stock.get(b.key) || 0;
-    if (field === "left") return (allotCache.stock.get(b.key) || 0) - allotTotal(b.key);
-    return allotCache.qty.get(allotKey(b.key, field.slice(6))) || 0;
+    return (allotCache.stock.get(b.key) || 0) - allotTotal(b.key);
   };
   return rows.sort((a, b) => {
     if (field === "name") return sign * (a.shortName.localeCompare(b.shortName) || a.language.localeCompare(b.language));
@@ -2228,7 +2227,7 @@ function visibleAllotBooks() {
 function refreshAllotSortOptions() {
   const sel = document.getElementById("al-sort");
   const prev = sel.value;
-  const fields = [["name", "Book Name"], ["stock", "Current Stock"], ["left", "Left to Allocate"], ...allotCache.places.map((p) => [`place:${p}`, p])];
+  const fields = [["name", "Book Name"], ["stock", "Current Stock"], ["left", "Left to Allocate"]];
   const label = (f, dir) => f === "name" ? (dir === "asc" ? "Book Name (A-Z)" : "Book Name (Z-A)") : `${fields.find((x) => x[0] === f)[1]} (${dir === "asc" ? "Low-High" : "High-Low"})`;
   sel.innerHTML = fields.flatMap(([f]) => ["asc", "desc"].map((d) => `<option value="${escapeHtml(f)}|${d}">${escapeHtml(label(f, d))}</option>`)).join("");
   sel.value = [...sel.options].some((o) => o.value === prev) ? prev : "name|asc";
