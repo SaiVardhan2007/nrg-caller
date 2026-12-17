@@ -2442,6 +2442,7 @@ same tap gesture as Commander/Dashboard. */
   #book-places-table td[data-label="Name"],
   #book-places-table td[data-label="S.No"],
   #book-places-table td[data-label="Description"],
+  #book-places-table td[data-label="Location"],
   #book-places-table td[data-label="Map Link"],
   #book-places-table td[data-label=""] {
     max-width: none !important;
@@ -4516,3 +4517,12 @@ tr.yatra-row-dragging { opacity: .55; background: rgba(0, 0, 0, .05); }
 .users-toolbar .field.inline .ms-btn .ms-label { font-size: inherit; }
 .field .ms-btn .ms-caret,
 .users-toolbar .field.inline .ms-btn .ms-caret { font-size: 10px; }
+
+/* Book Allocation: Book Name is only as wide as the longest book name. */
+#book-allotment-table { width: auto; }
+#book-allotment-table th[data-label="Book Name"], #book-allotment-table td[data-label="Book Name"] {
+  width: 1% !important; max-width: none !important; white-space: nowrap; text-align: left !important;
+}
+#book-places-table th[data-label="Location"], #book-places-table td[data-label="Location"] {
+  width: 180px !important; max-width: 180px !important;
+}

@@ -250,7 +250,7 @@ function sortRows(rows, sortVal, defaultVal) {
 }
 
 const PLACES_COLUMNS_KEY = "nrg-book-places-column-order";
-const DEFAULT_PLACES_COLUMNS = ["S.No", "Name", "Description", "Map Link", "Review", ""];
+const DEFAULT_PLACES_COLUMNS = ["S.No", "Name", "Location", "Description", "Map Link", "Review", ""];
 const PLACES_BLANK_FILTERS = [["bp-filter-description", "description"], ["bp-filter-map-link", "map_link"]];
 let placesFiltersWired = false;
 
@@ -262,20 +262,31 @@ export async function initPlaces(currentUser) {
   await loadPlaces();
 }
 
+// Distinct non-empty locations across all places (suggestions + Allocation columns).
+function distinctLocations(rows) {
+  return [...new Set((rows || []).map((p) => (p.location || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+function refreshLocationList() {
+  const dl = document.getElementById("book-place-location-list");
+  if (dl) dl.innerHTML = distinctLocations(placesCache).map((l) => `<option value="${escapeHtml(l)}"></option>`).join("");
+}
+
 async function loadPlaces() {
   const tbody = document.getElementById("book-places-body");
-  tbody.innerHTML = `<tr><td colspan="6" class="loading-row">Loading…</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="7" class="loading-row">Loading…</td></tr>`;
 
   const { data, error } = await supabase
     .from("book_places")
-    .select("id,name,description,map_link")
+    .select("id,name,location,description,map_link")
     .order("name", { ascending: true });
 
   if (error) {
-    tbody.innerHTML = `<tr><td colspan="6" class="loading-row">Could not load places.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="loading-row">Could not load places. Has supabase/book-place-location.sql been run?</td></tr>`;
     return;
   }
   placesCache = data || [];
+  refreshLocationList();
   await loadReviewCounts();
   applyPlacesFilters();
 }
@@ -283,7 +294,7 @@ async function loadPlaces() {
 function renderPlacesRows(rows, emptyMessage) {
   const tbody = document.getElementById("book-places-body");
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="muted-text">${emptyMessage}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="muted-text">${emptyMessage}</td></tr>`;
     return;
   }
 
@@ -291,6 +302,7 @@ function renderPlacesRows(rows, emptyMessage) {
     <tr data-id="${p.id}">
       <td data-label="S.No">${idx + 1}</td>
       <td data-label="Name"><input class="inline-edit" data-field="name" value="${escapeHtml(p.name)}" /></td>
+      <td data-label="Location"><input class="inline-edit" data-field="location" list="book-place-location-list" value="${escapeHtml(p.location || "")}" placeholder="—" /></td>
       <td data-label="Description"><input class="inline-edit" data-field="description" value="${escapeHtml(p.description || "")}" /></td>
       <td data-label="Map Link">
         <div style="display:flex;align-items:center;gap:4px;">
@@ -316,7 +328,7 @@ function renderPlacesRows(rows, emptyMessage) {
 function applyPlacesFilters() {
   const search = document.getElementById("bp-search")?.value.trim().toLowerCase() || "";
   let rows = placesCache.filter((p) =>
-    matchesSearch(p, search, ["name", "description"]) && matchesBlankOnlyFilters(p, PLACES_BLANK_FILTERS)
+    matchesSearch(p, search, ["name", "location", "description"]) && matchesBlankOnlyFilters(p, PLACES_BLANK_FILTERS)
   );
   rows = sortRows(rows, document.getElementById("bp-sort")?.value, "name-asc");
   renderPlacesRows(rows, placesCache.length ? "No places match your filters." : "No places yet — add one to get started.");
@@ -359,6 +371,7 @@ async function deletePlace(id) {
 
 function openPlaceModal() {
   document.getElementById("book-place-name").value = "";
+  document.getElementById("book-place-location").value = "";
   document.getElementById("book-place-description").value = "";
   document.getElementById("book-place-map-link").value = "";
   document.getElementById("book-place-error").classList.add("hidden");
@@ -378,6 +391,7 @@ function wirePlaceModal() {
 
   document.getElementById("book-place-save-btn").onclick = async () => {
     const name = document.getElementById("book-place-name").value.trim();
+    const location = document.getElementById("book-place-location").value.trim();
     const description = document.getElementById("book-place-description").value.trim();
     const mapLink = document.getElementById("book-place-map-link").value.trim();
 
@@ -392,7 +406,7 @@ function wirePlaceModal() {
       return;
     }
 
-    const { error } = await supabase.from("book_places").insert({ name, description: description || null, map_link: mapLink || null });
+    const { error } = await supabase.from("book_places").insert({ name, location: location || null, description: description || null, map_link: mapLink || null });
 
     if (error) {
       errorEl.textContent = error.message;
@@ -2185,7 +2199,7 @@ export async function initBookRequests() {
 // Admin "Allotment" tab: planning sheet. Every book with its real current stock
 // (inward - outward) plus one editable column per distribution place holding how
 // many we have set aside for that place. Allotments never touch real stock or
-// create outward entries; they only lower the "Left to Allot" figure shown here.
+// create outward entries; they only lower the "Left to Allocate" figure shown here.
 let allotCache = { books: [], places: [], qty: new Map(), stock: new Map(), price: new Map() };
 let allotWired = false;
 const allotKey = (key, place) => `${key}@@${place}`;
@@ -2209,9 +2223,9 @@ function renderAllotment() {
     <th data-label="Language">Language</th>
     <th data-label="Std. Price">Std. Price</th>
     <th data-label="Current Stock">Current Stock</th>
-    <th data-label="Total Allotted">Total Allotted</th>
-    <th data-label="Left to Allot">Left to Allot</th>
-    ${places.map((p) => `<th data-label="${escapeHtml(p)}">${escapeHtml(p)} <button type="button" class="th-clear-btn" data-remove-place="${escapeHtml(p)}" title="Remove this column and its allotments" aria-label="Remove column ${escapeHtml(p)}">🗑</button></th>`).join("")}
+    <th data-label="Total Allocated">Total Allocated</th>
+    <th data-label="Left to Allocate">Left to Allocate</th>
+    ${places.map((p) => `<th data-label="${escapeHtml(p)}">${escapeHtml(p)} <button type="button" class="th-clear-btn" data-remove-place="${escapeHtml(p)}" title="Remove this column and its allocations" aria-label="Remove column ${escapeHtml(p)}">🗑</button></th>`).join("")}
   </tr>`;
   const rows = visibleAllotBooks();
   const colSpan = 7 + places.length;
@@ -2228,8 +2242,8 @@ function renderAllotment() {
       <td data-label="Language">${escapeHtml(b.language || "—")}</td>
       <td data-label="Std. Price">${fmtNum(price.get(b.key))}</td>
       <td data-label="Current Stock">${cur}</td>
-      <td data-label="Total Allotted" data-role="total">${allotTotal(b.key)}</td>
-      <td data-label="Left to Allot" data-role="left" style="font-weight:600;${left < 0 ? "color:#b91c1c;" : ""}">${left}</td>
+      <td data-label="Total Allocated" data-role="total">${allotTotal(b.key)}</td>
+      <td data-label="Left to Allocate" data-role="left" style="font-weight:600;${left < 0 ? "color:#b91c1c;" : ""}">${left}</td>
       ${places.map((p) => `<td data-label="${escapeHtml(p)}"><input class="inline-edit" type="number" min="0" step="1" data-place="${escapeHtml(p)}" value="${allotCache.qty.get(allotKey(b.key, p)) || ""}" /></td>`).join("")}
     </tr>`;
   }).join("");
@@ -2257,18 +2271,19 @@ function wireAllotment() {
 
   document.getElementById("al-add-col-btn").addEventListener("click", async () => {
     errorEl.classList.add("hidden");
-    const all = await fetchPlaceNames();
-    const free = all.filter((n) => !allotCache.places.includes(n));
+    const { data, error } = await supabase.from("book_places").select("location");
+    if (error) { errorEl.textContent = "Could not load locations. Has supabase/book-place-location.sql been run?"; errorEl.classList.remove("hidden"); }
+    const free = distinctLocations(data).filter((n) => !allotCache.places.includes(n));
     select.innerHTML = free.length
       ? free.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")
-      : `<option value="">No more distribution places to add</option>`;
+      : `<option value="">No more locations to add — set a Location on Distribution Places</option>`;
     modal.classList.add("active");
   });
   document.getElementById("allotment-col-cancel-btn").onclick = () => modal.classList.remove("active");
   modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("active"); });
   document.getElementById("allotment-col-save-btn").onclick = async () => {
     const place = select.value;
-    if (!place) { errorEl.textContent = "Pick a distribution place."; errorEl.classList.remove("hidden"); return; }
+    if (!place) { errorEl.textContent = "Pick a location."; errorEl.classList.remove("hidden"); return; }
     const { error } = await supabase.from("book_allotment_places").insert({ place_name: place });
     if (error) { errorEl.textContent = error.message; errorEl.classList.remove("hidden"); return; }
     allotCache.places.push(place);
@@ -2281,7 +2296,7 @@ function wireAllotment() {
     const btn = e.target.closest("[data-remove-place]");
     if (!btn) return;
     const place = btn.dataset.removePlace;
-    if (!confirm(`Remove the "${place}" column and all its allotted numbers? Real stock is not affected.`)) return;
+    if (!confirm(`Remove the "${place}" column and all its allocated numbers? Real stock is not affected.`)) return;
     const [r1, r2_] = await Promise.all([
       supabase.from("book_allotments").delete().eq("place_name", place),
       supabase.from("book_allotment_places").delete().eq("place_name", place),
@@ -2316,18 +2331,18 @@ function wireAllotment() {
     allotCache.qty.set(k, value);
     input.value = value || "";
     refreshAllotRow(tr);
-    if (allotCache.stock.get(book.key) - allotTotal(book.key) < 0) showToast("Allotted more than current stock for this book", "info");
+    if (allotCache.stock.get(book.key) - allotTotal(book.key) < 0) showToast("Allocated more than current stock for this book", "info");
   });
 
   document.getElementById("al-export-btn").addEventListener("click", () => {
     const rows = visibleAllotBooks();
     const { places, stock, price } = allotCache;
-    const headers = ["S.No", "Book Name", "Language", "Std. Price", "Current Stock", "Total Allotted", "Left to Allot", ...places];
+    const headers = ["S.No", "Book Name", "Language", "Std. Price", "Current Stock", "Total Allocated", "Left to Allocate", ...places];
     const pdfColumns = { "S.No": 40, "Book Name": "fill", "Language": 70 };
     downloadSpec({
-      title: "Book Allotment",
-      previewHeading: "Book Allotment",
-      filename: `Book_Allotment_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      title: "Book Allocation",
+      previewHeading: "Book Allocation",
+      filename: `Book_Allocation_${new Date().toISOString().slice(0, 10)}.xlsx`,
       headers,
       rows: rows.map((b, i) => {
         const cur = stock.get(b.key) || 0;

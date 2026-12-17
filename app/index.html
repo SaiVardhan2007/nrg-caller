@@ -83,7 +83,7 @@
     <button class="admin-tab" data-target="book-places-section">Distribution Places</button>
     <button class="admin-tab" data-target="book-events-section">Events</button>
     <button class="admin-tab" data-target="book-requests-section">Book Requests</button>
-    <button class="admin-tab" data-target="book-allotment-section">Allotment</button>
+    <button class="admin-tab" data-target="book-allotment-section">Book Allocation</button>
     <button class="admin-tab" data-target="book-savings-user-section">Tīrtha Nidhi</button>
     <button class="admin-tab" data-target="book-analytics-section">Analytics</button>
     <button class="admin-tab" data-target="book-reports-section">Reports</button>
@@ -1122,7 +1122,7 @@
       <div class="users-page-layout">
         <div class="panel users-sidebar">
           <div class="users-toolbar">
-            <input id="bp-search" type="search" placeholder="Search name / description…" class="search-input" />
+            <input id="bp-search" type="search" placeholder="Search name / location / description…" class="search-input" />
             <label class="field inline">
               <span>Sort By</span>
               <select id="bp-sort" class="inline-edit">
@@ -1157,6 +1157,7 @@
                 <tr>
                   <th draggable="true" data-label="S.No">S.No</th>
                   <th draggable="true" data-label="Name">Name</th>
+                  <th draggable="true" data-label="Location">Location</th>
                   <th draggable="true" data-label="Description">
                     <div class="th-label">Description</div>
                     <select id="bp-th-filter-description" class="th-filter">
@@ -1176,7 +1177,7 @@
                 </tr>
               </thead>
               <tbody id="book-places-body">
-                <tr><td colspan="6" class="loading-row">Loading…</td></tr>
+                <tr><td colspan="7" class="loading-row">Loading…</td></tr>
               </tbody>
             </table>
           </div>
@@ -1289,7 +1290,7 @@
       </div>
     </section>
 
-    <!-- ===== BOOK DISTRIBUTION: Allotment (planning only, not outward stock) ===== -->
+    <!-- ===== BOOK DISTRIBUTION: Book Allocation (planning only, not outward stock) ===== -->
     <section id="book-allotment-section" class="page hidden">
       <div class="users-page-layout">
         <div class="panel users-sidebar">
@@ -1298,7 +1299,7 @@
             <button id="al-add-col-btn" class="btn btn-primary toolbar-btn">+ Add Column</button>
             <button id="al-export-btn" class="btn btn-secondary toolbar-btn">⬇ Download</button>
           </div>
-          <p class="muted-text" style="margin:8px 0 0;font-size:.85em;">Allotment is a plan only. It lowers “Left to Allot” here but never changes the real Current Stock or creates an outward entry.</p>
+          <p class="muted-text" style="margin:8px 0 0;font-size:.85em;">Allocation is a plan only. It lowers “Left to Allocate” here but never changes the real Current Stock or creates an outward entry.</p>
         </div>
 
         <div class="users-content">
@@ -3710,6 +3711,7 @@
   <div class="modal-box">
     <h3 id="book-place-modal-title">Add Place</h3>
     <label class="field"><span>Name</span><input id="book-place-name" type="text" placeholder="e.g. Ameerpet Metro Station" /></label>
+    <label class="field"><span>Location</span><input id="book-place-location" type="text" list="book-place-location-list" placeholder="e.g. BHEL" /></label>
     <label class="field"><span>Description</span><textarea id="book-place-description" rows="3" placeholder="Notes about this place…"></textarea></label>
     <label class="field"><span>Google Map Link</span><input id="book-place-map-link" type="url" placeholder="https://maps.google.com/…" /></label>
     <div id="book-place-error" class="field-error hidden"></div>
@@ -3722,8 +3724,8 @@
 
 <div id="allotment-col-modal" class="modal">
   <div class="modal-box">
-    <h3>Add Allotment Column</h3>
-    <label class="field"><span>Distribution Place</span><select id="allotment-col-place"></select></label>
+    <h3>Add Allocation Column</h3>
+    <label class="field"><span>Location</span><select id="allotment-col-place"></select></label>
     <div id="allotment-col-error" class="field-error hidden"></div>
     <div class="modal-actions">
       <button id="allotment-col-cancel-btn" class="btn btn-secondary">Cancel</button>
@@ -4401,6 +4403,7 @@
 </div>
 
 <datalist id="book-purchased-from-list"></datalist>
+<datalist id="book-place-location-list"></datalist>
 
 <div id="book-inward-user-modal" class="modal">
   <div class="modal-box">
