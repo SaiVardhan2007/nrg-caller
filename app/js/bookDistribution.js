@@ -2202,6 +2202,7 @@ export async function initBookRequests() {
 // create outward entries; they only lower the "Left to Allocate" figure shown here.
 let allotCache = { books: [], places: [], qty: new Map(), stock: new Map() };
 let allotWired = false;
+let allotByTemple = false;
 const allotKey = (key, place) => `${key}@@${place}`;
 
 function allotTotal(key) {
@@ -2238,7 +2239,7 @@ function refreshAllotSortOptions() {
 function pinAllotColumns() {
   const table = document.getElementById("book-allotment-table");
   if (!table) return;
-  const pinned = ["Book Name", "Current Stock", "Left to Allocate"];
+  const pinned = allotByTemple ? ["Temple"] : ["Book Name", "Current Stock", "Left to Allocate"];
   let left = 0;
   pinned.forEach((label, i) => {
     const th = table.querySelector(`thead th[data-label="${label}"]`);
@@ -2253,11 +2254,43 @@ function pinAllotColumns() {
   });
 }
 
+// Temple-wise view: the same data turned sideways. Temples are rows (pinned on the
+// left) and books are columns.
+function renderAllotmentByTemple() {
+  const head = document.getElementById("book-allotment-head");
+  const tbody = document.getElementById("book-allotment-body");
+  const { places, stock } = allotCache;
+  const books = visibleAllotBooks();
+  head.innerHTML = `<tr>
+    <th data-label="S.No">S.No</th>
+    <th data-label="Temple">Temple</th>
+    ${books.map((b) => {
+      const cur = stock.get(b.key) || 0;
+      const left = cur - allotTotal(b.key);
+      return `<th data-label="${escapeHtml(b.shortName)}">${escapeHtml(b.shortName)}<div style="font-weight:400;font-size:.8em;white-space:nowrap;">Stock ${cur} · Left <span data-left-key="${escapeHtml(b.key)}" style="${left < 0 ? "color:#fecaca;font-weight:700;" : ""}">${left}</span></div></th>`;
+    }).join("")}
+  </tr>`;
+  if (!places.length || !books.length) {
+    tbody.innerHTML = `<tr><td colspan="${2 + books.length}" class="muted-text">${places.length ? "No books to show." : "No temple columns yet. Use + Add Column."}</td></tr>`;
+    pinAllotColumns();
+    return;
+  }
+  tbody.innerHTML = places.map((p, i) => `<tr data-place-row="${escapeHtml(p)}">
+    <td data-label="S.No">${i + 1}</td>
+    <td data-label="Temple">${escapeHtml(p)} <button type="button" class="th-clear-btn" data-remove-place="${escapeHtml(p)}" title="Remove this temple and its allocations" aria-label="Remove ${escapeHtml(p)}">🗑</button></td>
+    ${books.map((b) => `<td data-label="${escapeHtml(b.shortName)}"><input class="inline-edit" type="number" min="0" step="1" data-place="${escapeHtml(p)}" data-key="${escapeHtml(b.key)}" value="${allotCache.qty.get(allotKey(b.key, p)) || ""}" /></td>`).join("")}
+  </tr>`).join("");
+  pinAllotColumns();
+}
+
 function renderAllotment() {
   const head = document.getElementById("book-allotment-head");
   const tbody = document.getElementById("book-allotment-body");
   const { places, stock } = allotCache;
   refreshAllotSortOptions();
+  const tbtn = document.getElementById("al-temple-view-btn");
+  if (tbtn) tbtn.textContent = allotByTemple ? "📚 Book-wise View" : "🛕 Temple-wise View";
+  if (allotByTemple) { renderAllotmentByTemple(); return; }
   head.innerHTML = `<tr>
     <th data-label="S.No">S.No</th>
     <th data-label="Book Name">Book Name</th>
@@ -2286,7 +2319,16 @@ function renderAllotment() {
   pinAllotColumns();
 }
 
-function refreshAllotRow(tr) {
+function refreshAllotRow(tr, bookKey) {
+  if (allotByTemple) {
+    const el = document.querySelector(`[data-left-key="${CSS.escape(bookKey)}"]`);
+    if (el) {
+      const left = (allotCache.stock.get(bookKey) || 0) - allotTotal(bookKey);
+      el.textContent = left;
+      el.style.cssText = left < 0 ? "color:#fecaca;font-weight:700;" : "";
+    }
+    return;
+  }
   const key = tr.dataset.key;
   const total = allotTotal(key);
   const left = (allotCache.stock.get(key) || 0) - total;
@@ -2330,7 +2372,13 @@ function wireAllotment() {
     showToast(`Column "${place}" added`, "success");
   };
 
-  document.getElementById("book-allotment-head").addEventListener("click", async (e) => {
+  document.getElementById("al-temple-view-btn").addEventListener("click", () => {
+    allotByTemple = !allotByTemple;
+    document.getElementById("book-allotment-table-wrap").scrollLeft = 0;
+    renderAllotment();
+  });
+
+  const removePlaceHandler = async (e) => {
     const btn = e.target.closest("[data-remove-place]");
     if (!btn) return;
     const place = btn.dataset.removePlace;
@@ -2345,13 +2393,16 @@ function wireAllotment() {
     for (const k of [...allotCache.qty.keys()]) if (k.endsWith(`@@${place}`)) allotCache.qty.delete(k);
     renderAllotment();
     showToast("Column removed", "success");
-  });
+  };
+  document.getElementById("book-allotment-head").addEventListener("click", removePlaceHandler);
+  document.getElementById("book-allotment-body").addEventListener("click", removePlaceHandler);
 
   document.getElementById("book-allotment-body").addEventListener("change", async (e) => {
     const input = e.target.closest("input[data-place]");
     if (!input) return;
     const tr = input.closest("tr");
-    const book = allotCache.books.find((b) => b.key === tr.dataset.key);
+    const bookKey = input.dataset.key || tr.dataset.key;
+    const book = allotCache.books.find((b) => b.key === bookKey);
     if (!book) return;
     const place = input.dataset.place;
     const k = allotKey(book.key, place);
@@ -2368,7 +2419,7 @@ function wireAllotment() {
     }
     allotCache.qty.set(k, value);
     input.value = value || "";
-    refreshAllotRow(tr);
+    refreshAllotRow(tr, book.key);
     if (allotCache.stock.get(book.key) - allotTotal(book.key) < 0) showToast("Allocated more than current stock for this book", "info");
   });
 
