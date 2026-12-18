@@ -2427,20 +2427,22 @@ function wireAllotment() {
   // it, so each temple can find its own figures at a glance.
   document.getElementById("al-export-btn").addEventListener("click", () => {
     const books = visibleAllotBooks();
-    const rows = [];
+    const sections = [];
     for (const p of allotCache.places) {
       const items = books.map((b) => ({ b, q: allotCache.qty.get(allotKey(b.key, p)) || 0 })).filter((x) => x.q > 0);
       if (!items.length) continue;
-      items.forEach((x, i) => rows.push([i === 0 ? p : "", i + 1, x.b.shortName, x.q]));
-      rows.push(["", "", "Total", items.reduce((sum, x) => sum + x.q, 0)]);
+      const rows = items.map((x, i) => [i + 1, x.b.shortName, x.q]);
+      rows.push(["", "Total", items.reduce((sum, x) => sum + x.q, 0)]);
+      sections.push({ title: `Book Allocation for ${p}`, rows });
     }
     downloadSpec({
       title: "Book Allocation for Temples",
       previewHeading: "Book Allocation for Temples",
       filename: `Book_Allocation_for_Temples_${new Date().toISOString().slice(0, 10)}.xlsx`,
-      headers: ["Temple", "S.No", "Book Name", "Quantity"],
-      rows,
-      pdfColumns: { "Temple": 130, "S.No": 40, "Book Name": "fill", "Quantity": 70 },
+      headers: ["S.No", "Book Name", "Quantity"],
+      rows: sections.flatMap((s) => s.rows),
+      sections,
+      pdfColumns: { "S.No": 40, "Book Name": "fill", "Quantity": 70 },
     });
   });
 }

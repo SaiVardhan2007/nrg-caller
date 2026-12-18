@@ -93,7 +93,16 @@ function renderPreview() {
   const pad = (i) => ` style="padding-left:${(lay.m[i] * 1.3).toFixed(1)}px;padding-right:${(lay.m[i] * 1.3).toFixed(1)}px"`;
   const head = spec.headers.map((h, i) => `<th class="${isCentered(spec, i) ? "c" : ""}"${pad(i)}>${escapeHtml(h)}</th>`).join("");
   const shown = spec.rows.slice(0, PREVIEW_MAX);
-  const body = shown.map((r) => `<tr>${r.map((v, i) => `<td class="${isCentered(spec, i) ? "c" : ""}"${pad(i)}>${escapeHtml(String(v ?? ""))}</td>`).join("")}</tr>`).join("");
+  const bodyOf = (list) => list.map((r) => `<tr>${r.map((v, i) => `<td class="${isCentered(spec, i) ? "c" : ""}"${pad(i)}>${escapeHtml(String(v ?? ""))}</td>`).join("")}</tr>`).join("");
+  const body = bodyOf(shown);
+  // sectioned spec: every section is its own page with its own heading
+  if (spec.sections) {
+    $("yatra-preview-sheet").innerHTML = spec.sections.map((sec, n) => `
+      <h4 class="yatra-paper-title"${n ? ' style="margin-top:28px;padding-top:18px;border-top:2px dashed #ccc;"' : ""}>${escapeHtml(sec.title)}</h4>
+      <p class="yatra-paper-meta">Generated ${escapeHtml(generatedStamp())} &nbsp;·&nbsp; ${sec.rows.length} row${sec.rows.length === 1 ? "" : "s"}</p>
+      <table class="yatra-paper-table" style="table-layout:fixed">${colgroup}<thead><tr>${head}</tr></thead><tbody>${bodyOf(sec.rows)}</tbody></table>`).join("");
+    return;
+  }
   $("yatra-preview-sheet").innerHTML = `
     <h4 class="yatra-paper-title">${(() => { const [a, b] = splitTitle(spec.title); return escapeHtml(a) + (b ? `<span class="yatra-paper-title-section">${escapeHtml(b)}</span>` : ""); })()}</h4>
     ${spec.subtitle ? `<p class="yatra-paper-sub">${escapeHtml(spec.subtitle)}</p>` : ""}
@@ -185,13 +194,27 @@ function downloadXlsx(spec) {
   // a plain Excel cell can't show the two-line day, so join it with a comma there
   const dayCol = spec.headers.indexOf("Day & Date");
   const rows = dayCol < 0 ? spec.rows : spec.rows.map((r) => r.map((v, i) => (i === dayCol ? String(v ?? "").replace("\n", ", ") : v)));
-  const ws = XLSX.utils.aoa_to_sheet([...top, [], spec.headers, ...rows]);
-  ws["!merges"] = top.map((_, r) => ({ s: { r, c: 0 }, e: { r, c: last } }));
   const lay = pdfLayout(spec);
-  ws["!cols"] = spec.headers.map((h, c) => ({
-    wch: Math.max(5, Math.round(lay.w[c] * 1.6)),
-  }));
+  const makeSheet = (topLines, bodyRows) => {
+    const ws = XLSX.utils.aoa_to_sheet([...topLines, [], spec.headers, ...bodyRows]);
+    ws["!merges"] = topLines.map((_, r) => ({ s: { r, c: 0 }, e: { r, c: last } }));
+    ws["!cols"] = spec.headers.map((h, c) => ({ wch: Math.max(5, Math.round(lay.w[c] * 1.6)) }));
+    return ws;
+  };
   const wb = XLSX.utils.book_new();
+  if (spec.sections) {
+    // one sheet per section, named after it (sheet names: max 31 chars, unique)
+    const used = new Set();
+    spec.sections.forEach((sec, n) => {
+      let name = sec.title.replace(/^Book Allocation for /, "").replace(/[\\/?*[\]:]/g, " ").trim().slice(0, 28) || `Sheet ${n + 1}`;
+      while (used.has(name.toLowerCase())) name = name.slice(0, 26) + " " + (n + 1);
+      used.add(name.toLowerCase());
+      XLSX.utils.book_append_sheet(wb, makeSheet([[sec.title], [`Generated ${generatedStamp()}`]], sec.rows), name);
+    });
+    XLSX.writeFile(wb, spec.filename);
+    return;
+  }
+  const ws = makeSheet(top, rows);
   XLSX.utils.book_append_sheet(wb, ws, spec.title.replace(/[\\/?*[\]:]/g, " ").slice(0, 31));
   XLSX.writeFile(wb, spec.filename);
 }
@@ -211,39 +234,42 @@ function downloadPdf(spec) {
   // the built-in PDF fonts only cover Latin-1, so swap the typographic dash/dot
   const plain = (t) => String(t).replace(/[—–]/g, "-").replace(/·/g, "|");
 
-  // title: the name on the first line, the section on the second, both centred;
-  // a name too wide for the page shrinks (down to a point) before it wraps
-  const [t1, t2] = splitTitle(spec.title);
-  const cx = W / 2;
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(...ink);
-  let size = 17;
-  doc.setFontSize(size);
-  while (doc.getTextWidth(plain(t1)) > W - 2 * M && size > 10) { size -= 0.5; doc.setFontSize(size); }
-  const nameLines = doc.splitTextToSize(plain(t1), W - 2 * M);
-  doc.text(nameLines, cx, 46, { align: "center" });
-  let y = 46 + (nameLines.length - 1) * (size + 3);
-  if (t2) {
-    y += 21;
-    doc.setFontSize(14);
-    doc.text(plain(t2), cx, y, { align: "center", maxWidth: W - 2 * M });
-  }
-  if (spec.subtitle) {
-    y += 19;
+  const drawHead = (title, rowCount) => {
+    // title: the name on the first line, the section on the second, both centred;
+    // a name too wide for the page shrinks (down to a point) before it wraps
+    const [t1, t2] = splitTitle(title);
+    const cx = W / 2;
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.setTextColor(...accent);
-    doc.text(plain(spec.subtitle), cx, y, { align: "center", maxWidth: W - 2 * M });
-  }
-  y += 17;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(120, 110, 100);
-  doc.text(`Generated ${generatedStamp()}   |   ${spec.rows.length} row${spec.rows.length === 1 ? "" : "s"}`, cx, y, { align: "center" });
-  y += 8;
-  doc.setDrawColor(...accent);
-  doc.setLineWidth(1.5);
-  doc.line(M, y, W - M, y);
+    doc.setTextColor(...ink);
+    let size = 17;
+    doc.setFontSize(size);
+    while (doc.getTextWidth(plain(t1)) > W - 2 * M && size > 10) { size -= 0.5; doc.setFontSize(size); }
+    const nameLines = doc.splitTextToSize(plain(t1), W - 2 * M);
+    doc.text(nameLines, cx, 46, { align: "center" });
+    let y = 46 + (nameLines.length - 1) * (size + 3);
+    if (t2) {
+      y += 21;
+      doc.setFontSize(14);
+      doc.text(plain(t2), cx, y, { align: "center", maxWidth: W - 2 * M });
+    }
+    if (spec.subtitle) {
+      y += 19;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(...accent);
+      doc.text(plain(spec.subtitle), cx, y, { align: "center", maxWidth: W - 2 * M });
+    }
+    y += 17;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(120, 110, 100);
+    doc.text(`Generated ${generatedStamp()}   |   ${rowCount} row${rowCount === 1 ? "" : "s"}`, cx, y, { align: "center" });
+    y += 8;
+    doc.setDrawColor(...accent);
+    doc.setLineWidth(1.5);
+    doc.line(M, y, W - M, y);
+    return y;
+  };
 
   const columnStyles = {};
   // widths / margins from the preview's "⇔ PDF columns" settings (or the defaults)
@@ -256,9 +282,13 @@ function downloadPdf(spec) {
       cellPadding: { top: padV, bottom: padV, left: lay.m[i], right: lay.m[i] },
     };
   });
+  const groups = spec.sections || [{ title: spec.title, rows: spec.rows }];
+  groups.forEach((g, n) => {
+  if (n) doc.addPage();
+  const y = drawHead(g.title, g.rows.length);
   doc.autoTable({
     head: [spec.headers],
-    body: spec.rows.map((r) => r.map((v) => plain(v ?? ""))),
+    body: g.rows.map((r) => r.map((v) => plain(v ?? ""))),
     startY: y + 13,
     margin: { left: M, right: M, top: 40, bottom: 44 },
     theme: "grid",
@@ -267,6 +297,7 @@ function downloadPdf(spec) {
     alternateRowStyles: { fillColor: [253, 249, 242] },
     columnStyles,
     didParseCell: (d) => { if (d.section === "head") d.cell.styles.halign = "center"; },
+  });
   });
 
   const pages = doc.internal.getNumberOfPages();
