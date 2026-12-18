@@ -2423,22 +2423,24 @@ function wireAllotment() {
     if (allotCache.stock.get(book.key) - allotTotal(book.key) < 0) showToast("Allocated more than current stock for this book", "info");
   });
 
+  // Download is temple-wise: one block per temple listing only the books allocated to
+  // it, so each temple can find its own figures at a glance.
   document.getElementById("al-export-btn").addEventListener("click", () => {
-    const rows = visibleAllotBooks();
-    const { places, stock } = allotCache;
-    const headers = ["S.No", "Book Name", "Current Stock", "Left to Allocate", ...places];
-    const pdfColumns = { "S.No": 40, "Book Name": "fill" };
+    const books = visibleAllotBooks();
+    const rows = [];
+    for (const p of allotCache.places) {
+      const items = books.map((b) => ({ b, q: allotCache.qty.get(allotKey(b.key, p)) || 0 })).filter((x) => x.q > 0);
+      if (!items.length) continue;
+      items.forEach((x, i) => rows.push([i === 0 ? p : "", i + 1, x.b.shortName, x.q]));
+      rows.push(["", "", "Total", items.reduce((sum, x) => sum + x.q, 0)]);
+    }
     downloadSpec({
-      title: "Book Allocation",
-      previewHeading: "Book Allocation",
-      filename: `Book_Allocation_${new Date().toISOString().slice(0, 10)}.xlsx`,
-      headers,
-      rows: rows.map((b, i) => {
-        const cur = stock.get(b.key) || 0;
-        return [i + 1, b.shortName, cur, cur - allotTotal(b.key),
-          ...places.map((p) => allotCache.qty.get(allotKey(b.key, p)) || "")];
-      }),
-      pdfColumns,
+      title: "Book Allocation for Temples",
+      previewHeading: "Book Allocation for Temples",
+      filename: `Book_Allocation_for_Temples_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      headers: ["Temple", "S.No", "Book Name", "Quantity"],
+      rows,
+      pdfColumns: { "Temple": 130, "S.No": 40, "Book Name": "fill", "Quantity": 70 },
     });
   });
 }
