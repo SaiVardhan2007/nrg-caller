@@ -1270,10 +1270,11 @@ export async function initOutwardTable() {
   tbody.innerHTML = `<tr><td colspan="12" class="loading-row">Loading…</td></tr>`;
 
   const [{ data, error }, placeNames] = await Promise.all([
-    supabase
+    // Paged: a single request stops at 1000 rows without any error.
+    fetchAllPages(() => supabase
       .from("book_outward_stock")
       .select("id,name,language,sold_price,quantity,sold_area,event,sold_by,created_at,realised")
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })),
     fetchPlaceNames(),
   ]);
 
@@ -2740,10 +2741,11 @@ export async function initCommander() {
   tbody.innerHTML = `<tr><td colspan="11" class="loading-row">Loading…</td></tr>`;
 
   const [{ data, error }, placeNames] = await Promise.all([
-    supabase
+    // Paged: a single request stops at 1000 rows without any error.
+    fetchAllPages(() => supabase
       .from("book_outward_stock")
       .select("id,name,language,sold_price,quantity,sold_area,event,sold_by,created_at,realised")
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })),
     fetchPlaceNames(),
   ]);
 
