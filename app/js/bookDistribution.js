@@ -4142,6 +4142,21 @@ async function contributionsOrFilter(userName) {
   return `${mine},and(paid_to.eq.${quote(userName)},submitted_by.in.(${admins.map((a) => quote(a.user_name)).join(",")}))`;
 }
 
+// Same ownership rule as above, totalled for every user at once.
+async function fetchContributionsByUser() {
+  const [{ data: rows }, { data: admins }] = await Promise.all([
+    fetchAllPages(() => supabase.from("book_contributions").select("amount, submitted_by, paid_to")),
+    supabase.from("users").select("user_name").eq("role", "Admin"),
+  ]);
+  const adminNames = new Set((admins || []).map((a) => a.user_name));
+  const totals = new Map();
+  (rows || []).forEach((r) => {
+    const owner = adminNames.has(r.submitted_by) && r.paid_to ? r.paid_to : r.submitted_by;
+    totals.set(owner, (totals.get(owner) || 0) + (r.amount || 0));
+  });
+  return totals;
+}
+
 async function renderSavingsPanel() {
   const targetUser = currentSavingsUser?.user_name || "";
   if (!targetUser) return;
@@ -4228,7 +4243,7 @@ async function renderSavingsPanel() {
     ? [...redeemedByUser.values()].reduce((a, b) => a + b, 0)
     : (redeemedByUser.get(scopeUser) || 0);
   const remainingEl = document.getElementById("bs-total-remaining");
-  if (remainingEl) remainingEl.textContent = fmtTN(netProfit - redeemedTotal);
+  if (remainingEl) remainingEl.textContent = fmtTN(totalMyContribution + netProfit - redeemedTotal);
 
   const myContributionEl = document.getElementById("bs-total-mycontribution");
   if (myContributionEl) myContributionEl.textContent = fmtMoney(totalMyContribution);
@@ -4370,14 +4385,15 @@ function wireBsGeneralDataModal() {
   document.getElementById("bs-general-data-btn").onclick = async () => {
     modal.classList.add("active");
     const tbody = document.getElementById("bs-general-data-body");
-    tbody.innerHTML = `<tr><td colspan="5" class="loading-row">Loading…</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="loading-row">Loading…</td></tr>`;
 
-    const [{ data: coordinators }, { data: inwardData }, { data: outwardData }, tirthaNidhiRates, redeemedByUser] = await Promise.all([
+    const [{ data: coordinators }, { data: inwardData }, { data: outwardData }, tirthaNidhiRates, redeemedByUser, ownByUser] = await Promise.all([
       supabase.from("users").select("user_name").eq("role", "Coordinator").order("user_name"),
       fetchAllPages(() => supabase.from("book_inward_stock").select("name, language, purchase_price, quantity")),
       fetchAllPages(() => supabase.from("book_outward_stock").select("name, language, sold_price, quantity, sold_by")),
       fetchTirthaNidhiRates(),
       fetchApprovedRedeemedByUser(),
+      fetchContributionsByUser(),
     ]);
 
     const bookCostMap = new Map();
@@ -4408,11 +4424,13 @@ function wireBsGeneralDataModal() {
       .map((u) => {
         const netProfit = Math.round(profitBySeller.get(u.user_name) || 0) || 0;
         const redeemed = redeemedByUser.get(u.user_name) || 0;
-        return { name: u.user_name, netProfit, redeemed, remaining: netProfit - redeemed };
+        const own = ownByUser.get(u.user_name) || 0;
+        return { name: u.user_name, netProfit, own, redeemed, remaining: netProfit + own - redeemed };
       })
-      .filter((r) => Math.abs(r.netProfit) >= 0.005)
+      .filter((r) => Math.abs(r.netProfit) >= 0.005 || r.own || r.redeemed)
       .sort((a, b) => b.netProfit - a.netProfit);
     const grandTotal = rows.reduce((s, r) => s + r.netProfit, 0);
+    const grandOwn = rows.reduce((s, r) => s + r.own, 0);
     const grandRedeemed = rows.reduce((s, r) => s + r.redeemed, 0);
     const grandRemaining = rows.reduce((s, r) => s + r.remaining, 0);
 
@@ -4422,16 +4440,18 @@ function wireBsGeneralDataModal() {
             <td data-label="S.No">${idx + 1}</td>
             <td data-label="Name">${escapeHtml(r.name)}</td>
             <td data-label="Prabhupada Contribution">${fmtTN(r.netProfit)}</td>
+            <td data-label="Contribution">${fmtTN(r.own)}</td>
             <td data-label="Redeemed">${fmtTN(r.redeemed)}</td>
             <td data-label="Remaining">${fmtTN(r.remaining)}</td>
           </tr>`).join("") +
         `<tr class="total-row">
           <td colspan="2">Total</td>
           <td data-label="Prabhupada Contribution">${fmtTN(grandTotal)}</td>
+          <td data-label="Contribution">${fmtTN(grandOwn)}</td>
           <td data-label="Redeemed">${fmtTN(grandRedeemed)}</td>
           <td data-label="Remaining">${fmtTN(grandRemaining)}</td>
         </tr>`
-      : `<tr><td colspan="5" class="loading-row">No distributors found.</td></tr>`;
+      : `<tr><td colspan="6" class="loading-row">No distributors found.</td></tr>`;
     reapplyColumnOrder("bs-general-data-table");
   };
 }
@@ -4468,11 +4488,12 @@ function wireBsTapasyaModal() {
     const tbody = document.getElementById("bs-tapasya-body");
     tbody.innerHTML = `<tr><td colspan="4" class="loading-row">Loading…</td></tr>`;
 
-    const [{ data: coordinators, error }, { data: inwardData }, { data: outwardData }, redeemedByUser] = await Promise.all([
+    const [{ data: coordinators, error }, { data: inwardData }, { data: outwardData }, redeemedByUser, ownByUser] = await Promise.all([
       supabase.from("users").select("id, user_name, tirtha_nidhi_percent").eq("role", "Coordinator").order("user_name"),
       fetchAllPages(() => supabase.from("book_inward_stock").select("name, language, purchase_price, quantity")),
       fetchAllPages(() => supabase.from("book_outward_stock").select("name, language, sold_price, quantity, sold_by")),
       fetchApprovedRedeemedByUser(),
+      fetchContributionsByUser(),
     ]);
 
     if (error) {
@@ -4513,7 +4534,7 @@ function wireBsTapasyaModal() {
       .map((u) => {
         const rate = (u.tirtha_nidhi_percent ?? 65) / 100;
         const redeemed = redeemedByUser.get(u.user_name) || 0;
-        const remaining = computeContribution(u.user_name, rate) - redeemed;
+        const remaining = computeContribution(u.user_name, rate) + (ownByUser.get(u.user_name) || 0) - redeemed;
         return { u, remaining };
       })
       .sort((a, b) => b.remaining - a.remaining);
@@ -4544,7 +4565,7 @@ function wireBsTapasyaModal() {
         if (Number.isNaN(val)) val = parseFloat(e.target.dataset.saved);
         const rate = Math.min(100, Math.max(0, val)) / 100;
         const redeemed = redeemedByUser.get(userName) || 0;
-        const remaining = computeContribution(userName, rate) - redeemed;
+        const remaining = computeContribution(userName, rate) + (ownByUser.get(userName) || 0) - redeemed;
         row.querySelector(".tapasya-remaining-cell").textContent = fmtTN(remaining);
       });
       input.addEventListener("change", async (e) => {
@@ -4576,12 +4597,14 @@ function wireBsTapasyaModal() {
 // still awaiting a decision, so they can never request more than is really
 // left.
 async function computeUserRedeemAvailability(userName, { includePending = true } = {}) {
-  const [{ data: outwardData }, { data: inwardData }, { data: redeemData }, tirthaNidhiRates] = await Promise.all([
+  const [{ data: outwardData }, { data: inwardData }, { data: redeemData }, tirthaNidhiRates, { data: ownData }] = await Promise.all([
     fetchAllPages(() => supabase.from("book_outward_stock").select("name, language, sold_price, quantity, sold_by").eq("sold_by", userName)),
     fetchAllPages(() => supabase.from("book_inward_stock").select("name, language, purchase_price, quantity")),
     supabase.from("tirtha_nidhi_redeem_requests").select("requested_amount, approved_amount, status").eq("user_name", userName),
     fetchTirthaNidhiRates(),
+    supabase.from("book_contributions").select("amount").or(await contributionsOrFilter(userName)),
   ]);
+  const own = (ownData || []).reduce((s, r) => s + (r.amount || 0), 0);
 
   const bookCostMap = new Map();
   (inwardData || []).forEach((row) => {
@@ -4607,7 +4630,7 @@ async function computeUserRedeemAvailability(userName, { includePending = true }
   const redeemedApproved = (redeemData || []).filter((r) => r.status === "approved").reduce((s, r) => s + (r.approved_amount || 0), 0);
   const redeemedPending = (redeemData || []).filter((r) => r.status === "pending").reduce((s, r) => s + (r.requested_amount || 0), 0);
 
-  return { available: r2(contribution) - redeemedApproved - (includePending ? redeemedPending : 0) };
+  return { available: r2(contribution) + own - redeemedApproved - (includePending ? redeemedPending : 0) };
 }
 
 /* ---- Tirtha Nidhi: withdrawals list behind the Remaining card (editable for Admin) ---- */
