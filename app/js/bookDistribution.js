@@ -4612,6 +4612,26 @@ function wireWithdrawalsModal(currentUser, onChanged) {
   document.getElementById("bs-withdrawals-close").onclick = () => modal.classList.remove("active");
   modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("active"); });
 
+  const downloadBtn = document.getElementById("bs-withdrawals-download");
+  let shownUser = null;
+  downloadBtn.onclick = async () => {
+    if (!shownUser) return;
+    const userName = shownUser;
+    const { available } = await computeUserRedeemAvailability(userName, { includePending: false });
+    const balance = Math.round(available) || 0;
+    downloadSpec({
+      title: `${userName} Prabhu's Tirtha Nidhi`,
+      filename: `${userName.replace(/\s+/g, "_")}_Tirtha_Nidhi_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      headers: ["S.No", "Date", "Amount", "Reason"],
+      rows: withdrawalsCache.map((r, i) => [i + 1, (r.requested_at || "").slice(0, 10), fmtTN(r.approved_amount), r.reason || ""]),
+      note: balance < 0
+        ? `Hare Krishna Prabhu, you have a deficit of -${fmtTN(-balance)}`
+        : `Hare Krishna Prabhu, you have surplus +${fmtTN(balance)} balance`,
+      allowEmpty: true,
+      autoCenter: true,
+    });
+  };
+
   const load = async () => {
     const isAdminView = currentUser.role === "Admin" || currentUser.role === "Limited Admin";
     const sel = isAdminView ? (document.getElementById("bs-stats-user-select")?.value || "__ALL__") : currentUser.user_name;
@@ -4619,6 +4639,8 @@ function wireWithdrawalsModal(currentUser, onChanged) {
       .select("id, requested_at, user_name, approved_amount, reason")
       .eq("status", "approved").order("requested_at", { ascending: false });
     if (sel !== "__ALL__") q = q.eq("user_name", sel);
+    shownUser = sel === "__ALL__" ? null : sel;
+    downloadBtn.classList.add("hidden");
     const { data, error } = await q;
     document.getElementById("bs-withdrawals-title").textContent =
       "Tīrtha Nidhi — Withdrawals" + (sel === "__ALL__" ? "" : ` (${sel})`);
@@ -4626,6 +4648,7 @@ function wireWithdrawalsModal(currentUser, onChanged) {
       document.getElementById("bs-total-remaining")?.textContent || "—";
     if (error) { tbody.innerHTML = `<tr><td colspan="6" class="loading-row">Could not load withdrawals.</td></tr>`; return; }
     withdrawalsCache = data || [];
+    downloadBtn.classList.toggle("hidden", !shownUser);
     if (!withdrawalsCache.length) { tbody.innerHTML = `<tr><td colspan="6" class="muted-text">No withdrawals yet.</td></tr>`; return; }
     const dis = canEdit ? "" : " disabled";
     tbody.innerHTML = withdrawalsCache.map((r, i) => `
@@ -4711,12 +4734,6 @@ function wireWithdrawModal(onSaved) {
     if (!userName) { showToast("Choose a distributor", "error"); return; }
     if (!Number.isFinite(amount) || amount <= 0) { showToast("Enter a valid amount", "error"); return; }
     inFlight = true;
-    const { available } = await computeUserRedeemAvailability(userName);
-    if (amount > available) {
-      showToast(`Only ${fmtTN(Math.max(0, available))} remaining for ${userName}.`, "error");
-      inFlight = false;
-      return;
-    }
     const now = new Date().toISOString();
     const { error } = await supabase.from("tirtha_nidhi_redeem_requests").insert({
       user_name: userName,

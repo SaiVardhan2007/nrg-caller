@@ -103,11 +103,12 @@ function renderPreview() {
       <table class="yatra-paper-table" style="table-layout:fixed">${colgroup}<thead><tr>${head}</tr></thead><tbody>${bodyOf(sec.rows)}</tbody></table>`).join("");
     return;
   }
+  const note = spec.note ? `<p style="margin-top:16px;font-weight:700;text-align:center;">${escapeHtml(spec.note)}</p>` : "";
   $("yatra-preview-sheet").innerHTML = `
     <h4 class="yatra-paper-title">${(() => { const [a, b] = splitTitle(spec.title); return escapeHtml(a) + (b ? `<span class="yatra-paper-title-section">${escapeHtml(b)}</span>` : ""); })()}</h4>
     ${spec.subtitle ? `<p class="yatra-paper-sub">${escapeHtml(spec.subtitle)}</p>` : ""}
     <p class="yatra-paper-meta">Generated ${escapeHtml(generatedStamp())} &nbsp;·&nbsp; ${spec.rows.length} row${spec.rows.length === 1 ? "" : "s"}</p>
-    <table class="yatra-paper-table" style="table-layout:fixed">${colgroup}<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${spec.rows.length > PREVIEW_MAX ? `<p class="yatra-paper-meta">Preview shows the first ${PREVIEW_MAX} of ${spec.rows.length} rows — the downloaded file has all of them.</p>` : ""}`;
+    <table class="yatra-paper-table" style="table-layout:fixed">${colgroup}<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${spec.rows.length > PREVIEW_MAX ? `<p class="yatra-paper-meta">Preview shows the first ${PREVIEW_MAX} of ${spec.rows.length} rows — the downloaded file has all of them.</p>` : ""}${note}`;
 }
 
 let pdfPanel = null;
@@ -176,7 +177,7 @@ function openPdfPanel(btn) {
 // Shows the sheet the way it will print; its buttons do the real download.
 export function downloadSpec(spec) {
   wirePreviewModal();
-  if (!spec.rows.length) {
+  if (!spec.rows.length && !spec.allowEmpty) {
     showToast("Nothing to download yet.", "error");
     return;
   }
@@ -215,6 +216,11 @@ function downloadXlsx(spec) {
     return;
   }
   const ws = makeSheet(top, rows);
+  if (spec.note) {
+    XLSX.utils.sheet_add_aoa(ws, [[], [spec.note]], { origin: -1 });
+    const r = XLSX.utils.decode_range(ws["!ref"]).e.r;
+    ws["!merges"].push({ s: { r, c: 0 }, e: { r, c: last } });
+  }
   XLSX.utils.book_append_sheet(wb, ws, spec.title.replace(/[\\/?*[\]:]/g, " ").slice(0, 31));
   XLSX.writeFile(wb, spec.filename);
 }
@@ -288,7 +294,7 @@ function downloadPdf(spec) {
   const y = drawHead(g.title, g.rows.length);
   doc.autoTable({
     head: [spec.headers],
-    body: g.rows.map((r) => r.map((v) => plain(v ?? ""))),
+    body: g.rows.map((r) => r.map((v) => plain(v ?? "").replace(/₹/g, "Rs. "))),
     startY: y + 13,
     margin: { left: M, right: M, top: 40, bottom: 44 },
     theme: "grid",
@@ -299,6 +305,18 @@ function downloadPdf(spec) {
     didParseCell: (d) => { if (d.section === "head") d.cell.styles.halign = "center"; },
   });
   });
+
+  if (spec.note) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...ink);
+    // the built-in fonts have no rupee sign
+    const lines = doc.splitTextToSize(plain(spec.note).replace(/₹/g, "Rs. "), W - 2 * M);
+    let y = doc.lastAutoTable.finalY + 30;
+    if (y + lines.length * 16 > H - 44) { doc.addPage(); y = 56; }
+    doc.text(lines, W / 2, y, { align: "center" });
+    doc.setFont("helvetica", "normal");
+  }
 
   const pages = doc.internal.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
