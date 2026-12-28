@@ -4132,6 +4132,16 @@ async function fetchApprovedRedeemedByUser() {
   return byUser;
 }
 
+// A person's contributions: what they submitted, plus what an Admin entered
+// for them (Admin picks the person in "Paid To").
+async function contributionsOrFilter(userName) {
+  const quote = (v) => `"${String(v).replace(/["\\]/g, "\\$&")}"`;
+  const { data: admins } = await supabase.from("users").select("user_name").eq("role", "Admin");
+  const mine = `submitted_by.eq.${quote(userName)}`;
+  if (!admins?.length) return mine;
+  return `${mine},and(paid_to.eq.${quote(userName)},submitted_by.in.(${admins.map((a) => quote(a.user_name)).join(",")}))`;
+}
+
 async function renderSavingsPanel() {
   const targetUser = currentSavingsUser?.user_name || "";
   if (!targetUser) return;
@@ -4149,7 +4159,7 @@ async function renderSavingsPanel() {
   let contributionsQuery = supabase.from("book_contributions").select("amount");
   if (!isOrgWide) {
     outwardQuery = outwardQuery.eq("sold_by", scopeUser);
-    contributionsQuery = contributionsQuery.eq("submitted_by", scopeUser);
+    contributionsQuery = contributionsQuery.or(await contributionsOrFilter(scopeUser));
   }
 
   const [
@@ -4824,7 +4834,7 @@ async function openMyContributionsPopup(userName, showAll = false) {
     .from("book_contributions")
     .select("contribution_date, amount, submitted_by, paid_to, realised")
     .order("contribution_date", { ascending: false });
-  if (!showAll) query = query.eq("submitted_by", userName);
+  if (!showAll) query = query.or(await contributionsOrFilter(userName));
   const { data, error } = await query;
 
   const title = document.getElementById("book-dashboard-detail-title");
