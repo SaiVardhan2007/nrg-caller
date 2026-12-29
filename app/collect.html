@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Contact Form</title>
+<style>
+  :root { --tulsi:#059669; --tulsi-dark:#065f46; --cream:#fdfbf5; --sand:#e9e2ce; --text:#221d13; --danger:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--cream); color: var(--text); -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 520px; margin: 0 auto; padding-bottom: 40px; }
+  .head { background: linear-gradient(115deg,#065f46,#047857 55%,#0d9268); color:#fff; padding:18px; }
+  .head h1 { margin:0; font-size:22px; }
+  .head p { margin:4px 0 0; opacity:.85; font-size:14px; }
+  form, .ok { padding:18px; }
+  label { display:block; font-weight:700; font-size:14px; color:var(--tulsi-dark); margin:14px 0 6px; }
+  input, select, textarea { width:100%; padding:12px; border:1.5px solid var(--sand); border-radius:10px; font:inherit; background:#fff; color:var(--text); }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--tulsi); }
+  button { width:100%; margin-top:22px; padding:15px; font:inherit; font-size:17px; font-weight:800; border:0; border-radius:10px; background:var(--tulsi); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:default; }
+  .err { color:var(--danger); font-weight:700; margin-top:14px; }
+  .ok { text-align:center; padding-top:30px; }
+  .ok h2 { color:var(--tulsi-dark); margin:0 0 8px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><h1>Hare Krishna 🙏</h1><p>Share your details and we will get in touch.</p></div>
+
+  <form id="form" novalidate>
+    <label for="name">Name</label>
+    <input id="name" type="text" autocomplete="name" maxlength="100" />
+    <label for="phone">Phone number</label>
+    <input id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile number" />
+    <label for="profession">Profession</label>
+    <select id="profession">
+      <option value="">— select —</option>
+      <option value="W">Working</option>
+      <option value="S">Student</option>
+      <option value="NA">Other</option>
+    </select>
+    <label for="gender">Gender</label>
+    <select id="gender">
+      <option value="">— select —</option>
+      <option value="M">Male</option>
+      <option value="F">Female</option>
+    </select>
+    <label for="staying">Where are you staying? (optional)</label>
+    <input id="staying" type="text" placeholder="PG / hostel / home…" maxlength="200" />
+    <label for="comment">Anything else? (optional)</label>
+    <textarea id="comment" rows="2" maxlength="500"></textarea>
+    <div id="error" class="err hidden"></div>
+    <button id="submit" type="submit">Submit</button>
+  </form>
+
+  <div id="done" class="ok hidden">
+    <h2>Thank you!</h2>
+    <p>Your details have been received.</p>
+  </div>
+</div>
+
+<script type="module">
+// Public form behind the printed contact-collection QR (/f/k4dwgdpq, see
+// vercel.json). No login. Entries land in Admin → New Contacts for approval.
+// Plain REST insert: no library to download on a visitor's phone.
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "/js/config.js";
+
+const $ = (id) => document.getElementById(id);
+const phoneDigits = () => $("phone").value.replace(/\D/g, "").slice(-10);
+
+function showError(text) {
+  $("error").textContent = text;
+  $("error").classList.remove("hidden");
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = $("name").value.trim();
+  const phone = phoneDigits();
+  const profession = $("profession").value;
+  const gender = $("gender").value;
+  if (!name || phone.length !== 10 || !profession || !gender) {
+    showError("Please fill Name, a valid 10-digit Phone, Profession, and Gender.");
+    return;
+  }
+  $("error").classList.add("hidden");
+  $("submit").disabled = true;
+  $("submit").textContent = "Sending…";
+
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/contact_collection`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({
+        name,
+        mob_no: phone,
+        profession,
+        gender,
+        staying: $("staying").value.trim() || null,
+        comment: $("comment").value.trim() || null,
+        source: "QR Form",
+      }),
+    });
+    if (!response.ok) throw new Error(response.status);
+    $("form").classList.add("hidden");
+    $("done").classList.remove("hidden");
+  } catch {
+    showError("Could not send. Please check your internet and try again.");
+    $("submit").disabled = false;
+    $("submit").textContent = "Submit";
+  }
+});
+</script>
+</body>
+</html>

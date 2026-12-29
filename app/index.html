@@ -2763,10 +2763,28 @@
       </div>
     </section>
 
+    <!-- Contact Collection: the public form's QR -->
+    <div id="collection-qr-modal" class="modal">
+      <div class="modal-box">
+        <h3>Contact Form QR</h3>
+        <p class="muted-text">Anyone who scans this can fill the form. No login needed.</p>
+        <img id="collection-qr-img" src="icons/contact-collection-qr.png" alt="QR code for the contact form" class="collection-qr-img" />
+        <div class="modal-actions">
+          <button id="collection-qr-close" type="button" class="btn btn-secondary">Close</button>
+          <button id="collection-qr-copy-link" type="button" class="btn btn-secondary">Copy Link</button>
+          <button id="collection-qr-copy-img" type="button" class="btn btn-secondary">Copy QR</button>
+          <a href="icons/contact-collection-qr.png" download="contact-collection-qr.png" class="btn btn-primary">Download</a>
+        </div>
+      </div>
+    </div>
+
     <!-- ===== USER: Contact Collection ===== -->
     <section id="contact-collection-section" class="page hidden">
       <div class="panel">
-        <h3 class="section-title">Add a Contact</h3>
+        <div class="panel-title-row">
+          <h3 class="section-title m0">Add a Contact</h3>
+          <button id="collection-qr-btn" type="button" class="btn btn-secondary toolbar-btn">▦ Form QR</button>
+        </div>
         <label class="field"><span>Name</span><input id="collection-name" type="text" /></label>
         <label class="field"><span>Phone Number</span><input id="collection-phone" type="tel" inputmode="numeric" /></label>
         <label class="field">

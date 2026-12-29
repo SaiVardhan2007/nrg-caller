@@ -9,6 +9,10 @@
     {
       "source": "/r/:code",
       "destination": "/register.html?c=:code"
+    },
+    {
+      "source": "/f/k4dwgdpq",
+      "destination": "/collect.html"
     }
   ]
 }

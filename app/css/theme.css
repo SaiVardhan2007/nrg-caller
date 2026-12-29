@@ -1469,6 +1469,9 @@ via the min-width floor) avoids it. */
 }
 .modal-box h3 { margin-top: 0; color: var(--tulsi-dark); font-weight: 800; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+#collection-qr-modal .modal-actions { flex-wrap: wrap; justify-content: center; }
+#collection-qr-modal a.btn { text-decoration: none; }
+.collection-qr-img { display: block; width: 100%; max-width: 320px; height: auto; margin: 0 auto 8px; }
 .modal-actions.justify-start { justify-content: flex-start; }
 .modal-subheading { margin: 18px 0 10px; color: var(--tulsi-dark); font-weight: 800; font-size: 15px; }
 .field-label { display: block; font-size: 13px; font-weight: 700; color: var(--tulsi-dark); margin-bottom: 6px; }

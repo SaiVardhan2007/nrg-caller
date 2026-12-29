@@ -3,11 +3,42 @@ import { showToast, formatPhone, escapeHtml, normalizePhoneInput, enableWordAuto
 
 let wired = false;
 
+// Printed on posters — must stay exactly this (it's what the QR image encodes).
+const FORM_QR_URL = "https://folk.hkmh.in/f/k4dwgdpq";
+
+function wireQrModal() {
+  const modal = document.getElementById("collection-qr-modal");
+  const close = () => modal.classList.remove("active");
+  document.getElementById("collection-qr-btn").addEventListener("click", () => modal.classList.add("active"));
+  document.getElementById("collection-qr-close").addEventListener("click", close);
+  modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+
+  document.getElementById("collection-qr-copy-link").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(FORM_QR_URL);
+      showToast("Link copied", "success");
+    } catch {
+      showToast("Could not copy. Link: " + FORM_QR_URL, "error");
+    }
+  });
+  document.getElementById("collection-qr-copy-img").addEventListener("click", async () => {
+    try {
+      // Pass the promise itself: Safari rejects the write if we await first.
+      const blob = fetch(document.getElementById("collection-qr-img").src).then((r) => r.blob());
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      showToast("QR copied", "success");
+    } catch {
+      showToast("Could not copy the image. Use Download.", "error");
+    }
+  });
+}
+
 export async function init(currentUser) {
   await renderSubmissions(currentUser.user_name);
   initHorizontalScroll("collection-submissions-table-wrap");
   if (wired) return;
   wired = true;
+  wireQrModal();
 
   const nameInput = document.getElementById("collection-name");
   const phoneInput = document.getElementById("collection-phone");
